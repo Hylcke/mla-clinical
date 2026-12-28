@@ -1,6 +1,7 @@
 /* MLA Clinical Reference. Plain JavaScript, no libraries. Data lives in data/*.js */
 (function () {
 'use strict';
+const VER = (document.currentScript.src.match(/\?v=.*$/) || [''])[0]; // new version number = browsers fetch fresh files
 const IX = window.MLA_INDEX, C = IX.cards, SYS = {}, DATA = {}, waiting = {};
 IX.systems.forEach(s => SYS[s.id] = s);
 const T = {}; IX.tables.forEach(t => T[t[0]] = { n: t[0], title: t[1], sys: t[2], sec: t[3], card: t[4], fig: t[5] });
@@ -20,14 +21,14 @@ function load(id) {
   return new Promise((ok, no) => {
     if (waiting[id]) return waiting[id].push(ok);
     waiting[id] = [ok];
-    const s = document.createElement('script'); s.src = `data/${id}.js`;
+    const s = document.createElement('script'); s.src = `data/${id}.js${VER}`;
     s.onerror = () => { delete waiting[id]; s.remove(); no(new Error(id)); };
     document.head.append(s);
   });
 }
 function pictures() {
   const by = {}; $$('img[data-pic]', app).forEach(i => (by[i.dataset.pack] = by[i.dataset.pack] || []).push(i));
-  for (const k in by) (packs[k] = packs[k] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = `pictures/${k}.js`; s.onload = ok; s.onerror = no; document.head.append(s); }))
+  for (const k in by) (packs[k] = packs[k] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = `pictures/${k}.js${VER}`; s.onload = ok; s.onerror = no; document.head.append(s); }))
     .then(() => by[k].forEach(i => { i.src = PICS[i.dataset.pic]; })).catch(() => { delete packs[k]; });
 }
 let allP; const loadAll = () => allP || (allP = Promise.all(IX.systems.map(s => load(s.id))).then(buildText).catch(e => { allP = null; throw e; }));
@@ -162,7 +163,7 @@ q.addEventListener('keydown', e => {
 $('#clear').addEventListener('click', () => { q.value = ''; suggest(); q.focus(); });
 drop.addEventListener('click', e => { if (e.target.closest('a')) { closeDrop(); q.blur(); } });
 document.addEventListener('pointerdown', e => { if (!finder.contains(e.target)) closeDrop(); });
-document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); if (document.body.classList.contains('covered')) { location.hash = '#/'; setTimeout(() => q.focus(), 60); } else { q.focus(); q.select(); } } });
+document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); if (document.body.classList.contains('covered')) { location.hash = '#/systems'; setTimeout(() => q.focus(), 60); } else { q.focus(); q.select(); } } });
 
 /* ---------- drawing cards ---------- */
 let HL = null;
@@ -224,7 +225,7 @@ function home() {
 }
 function cover() {
   const n = IX.systems.map(sum), lo = Math.min(...n), hi = Math.max(...n);
-  paint(`<main id="main" class="cover" tabindex="-1"><div class="cv"><h1>MLA High-Yield Clinical Reference</h1><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems</p><a class="launch" href="#/">Open the reference</a></div>
+  paint(`<main id="main" class="cover" tabindex="-1"><div class="cv"><h1>MLA High-Yield Clinical Reference</h1><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems</p><a class="launch" href="#/systems">Open the reference</a></div>
     <nav class="shelf" aria-label="Open a system">${IX.systems.map((S, i) => `<a href="#/${S.id}" style="--c:#${S.color};--h:${((n[i] - lo) / (hi - lo)).toFixed(3)};--i:${i}" aria-label="${S.name}, ${n[i]} conditions"><b>${S.name}</b><i>${n[i]}</i></a>`).join('')}</nav></main>`);
 }
 function systemPage(sys, tab, P) {
@@ -308,11 +309,11 @@ function searchPage(P) {
 /* ---------- router ---------- */
 function route() {
   const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
-  const isCover = !location.hash || location.hash === '#' || location.hash === '#cover', isHome = !a;
+  const isCover = !a || a === 'cover', isHome = a === 'systems';
   document.body.classList.toggle('covered', isCover); if (isCover) { document.body.classList.remove('home'); if (finder.parentNode !== top_) top_.insertBefore(finder, $('.nav')); closeDrop(); return cover(); } document.body.classList.toggle('home', isHome); closeDrop();
   if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
   if (a !== 'search' && !P.q) { q.value = ''; $('#clear').hidden = true; $('#hint').hidden = false; }
-  $$('.nav a').forEach(x => x.dataset.nav === (a || 'home') ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+  $$('.nav a').forEach(x => x.dataset.nav === (isHome ? 'home' : a) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   let r; const id = a + '/' + b;
   if (isHome) { top_.insertBefore(finder, $('.nav')); home(); $('#slot').replaceWith(finder); }
   else if (a === 'conditions') r = conditions(P);
@@ -322,7 +323,7 @@ function route() {
   else if (a === 'search') r = searchPage(P);
   else if (C[id]) { if (C[id].h) return location.replace(href(id)); r = drawCard(id, P); }
   else if (SYS[a] && (!b || ['quick', 'drugs', 'sources', 'tables'].includes(b))) r = systemPage(a, b || '', P);
-  else paint(`<main id="main" class="wrap" tabindex="-1"><div class="empty"><h2>This page does not exist</h2><p>The condition may have been renamed. Search for it, or go to <a href="#/">all systems</a>.</p></div></main>`, 'Not found');
+  else paint(`<main id="main" class="wrap" tabindex="-1"><div class="empty"><h2>This page does not exist</h2><p>The condition may have been renamed. Search for it, or go to <a href="#/systems">all systems</a>.</p></div></main>`, 'Not found');
   if (r && r.catch) r.catch(e => { console.error(e); paint(`<main id="main" class="wrap" tabindex="-1"><div class="empty"><h2>This page could not load</h2><p>A file in the data folder is missing or the connection dropped. Reload the page to try again.</p></div></main>`, 'Not loaded'); });
 }
 $('.skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus(); });

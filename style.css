@@ -81,8 +81,8 @@ body.covered #app{display:flex}
 .launch{display:inline-block;background:var(--navy);color:#fff;font-size:22px;font-weight:600;text-decoration:none;padding:16px 34px;border-radius:6px}
 .launch:hover{background:#1565C0}
 .launch:active{transform:translateY(1px)}
-.shelf{display:flex;align-items:flex-end;gap:4px;border-bottom:10px solid var(--navy);overflow-x:auto;padding-top:14px}
-.shelf a{flex:1 0 40px;height:calc(236px + var(--h)*clamp(60px,20vh,190px));background:var(--c);color:#fff;text-decoration:none;border-radius:3px 3px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 0 10px;border-top:6px solid color-mix(in srgb,var(--c) 70%,black);transition:transform .16s ease-out;animation:rise .45s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:calc(var(--i)*18ms)}
+.shelf{display:flex;align-items:flex-end;gap:clamp(2px,.28vw,4px);border-bottom:10px solid var(--navy);overflow-x:auto;padding-top:14px}
+.shelf a{flex:1 0 30px;height:calc(236px + var(--h)*clamp(60px,20vh,190px));background:var(--c);color:#fff;text-decoration:none;border-radius:3px 3px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 0 10px;border-top:6px solid color-mix(in srgb,var(--c) 70%,black);transition:transform .16s ease-out;animation:rise .45s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:calc(var(--i)*18ms)}
 .shelf a:hover,.shelf a:focus-visible{transform:translateY(-10px)}
 .shelf b{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:600;font-size:17px;white-space:nowrap}
 .shelf i{font-style:normal;font-size:15px;font-variant-numeric:tabular-nums}
