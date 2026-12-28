@@ -1,0 +1,330 @@
+/* MLA Clinical Reference. Plain JavaScript, no libraries. Data lives in data/*.js */
+(function () {
+'use strict';
+const IX = window.MLA_INDEX, C = IX.cards, SYS = {}, DATA = {}, waiting = {};
+IX.systems.forEach(s => SYS[s.id] = s);
+const T = {}; IX.tables.forEach(t => T[t[0]] = { n: t[0], title: t[1], sys: t[2], sec: t[3], card: t[4], fig: t[5] });
+const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+const app = $('#app'), q = $('#q'), drop = $('#drop'), finder = $('#finder'), top_ = $('#top');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sysOf = id => id.split('/')[0], homeOf = id => (C[id] && C[id].h) || id;
+const col = id => `--c:#${SYS[sysOf(id)].color}`;
+const href = id => C[id] && C[id].h ? `#/${C[id].h}?v=${sysOf(id)}` : `#/${id}`;
+const plain = s => s.replace(/\{\{[^|{}]*\|([^{}]*)\}\}/g, '$1');
+
+/* ---------- data loading (script tags, so it also works from a folder) ---------- */
+const PICS = {}, packs = {};
+window.MLA = { pics(k, o) { Object.assign(PICS, o); }, add(id, d) { DATA[id] = d; (waiting[id] || []).forEach(f => f(d)); delete waiting[id]; } };
+function load(id) {
+  if (DATA[id]) return Promise.resolve(DATA[id]);
+  return new Promise((ok, no) => {
+    if (waiting[id]) return waiting[id].push(ok);
+    waiting[id] = [ok];
+    const s = document.createElement('script'); s.src = `data/${id}.js`;
+    s.onerror = () => { delete waiting[id]; s.remove(); no(new Error(id)); };
+    document.head.append(s);
+  });
+}
+function pictures() {
+  const by = {}; $$('img[data-pic]', app).forEach(i => (by[i.dataset.pack] = by[i.dataset.pack] || []).push(i));
+  for (const k in by) (packs[k] = packs[k] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = `pictures/${k}.js`; s.onload = ok; s.onerror = no; document.head.append(s); }))
+    .then(() => by[k].forEach(i => { i.src = PICS[i.dataset.pic]; })).catch(() => { delete packs[k]; });
+}
+let allP; const loadAll = () => allP || (allP = Promise.all(IX.systems.map(s => load(s.id))).then(buildText).catch(e => { allP = null; throw e; }));
+
+/* ---------- text folding: oedema = edema, haem = hem, accents ignored ---------- */
+const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').replace(/[aoæœ]e|[æœ]/g, 'e').replace(/[-/]/g, ' ');
+const words = s => fold(s).split(/[^a-z0-9.%+<>≥≤]+/).filter(Boolean);
+function rx(terms) {
+  const p = terms.filter(t => t.length > 1 || /\d/.test(t)).map(t => [...t].map(c => c === 'e' ? '(?:[ao]e|[eéèêë])' : c === 'o' ? '[oöó]' : c === 'a' ? '[aäá]' : c === 'u' ? '[uü]' : c === 's' ? "[’']?s" : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')).sort((a, b) => b.length - a.length);
+  return p.length ? new RegExp('(^|[^a-z0-9])(' + p.join('|') + ')', 'gi') : null;
+}
+const hl = (text, r) => { if (!r) return esc(text); let o = '', i = 0, m; r.lastIndex = 0; while ((m = r.exec(text))) { const a = m.index + m[1].length; o += esc(text.slice(i, a)) + '<mark>' + esc(m[2]) + '</mark>'; i = a + m[2].length; r.lastIndex = i; } return o + esc(text.slice(i)); };
+
+/* ---------- search ---------- */
+const STOP = new Set(['the', 'of', 'and', 'in', 'a', 'an', 'with', 'for', 'to', 'is', 'what', 'how', 'or', 'on']);
+const NAMES = Object.keys(C).filter(id => !C[id].h).map(id => {
+  const c = C[id], a = (c.a || []).slice(); (c.n.match(/\(([^)]*)\)/g) || []).forEach(x => x.slice(1, -1).split(/[,/]/).forEach(y => a.push(y.trim())));
+  const f = fold(c.n).trim(), hid = [];
+  const iw = words(c.n.replace(/\([^)]*\)/g, '')).filter(w => !STOP.has(w)); if (iw.length > 2) hid.push(iw.map(w => w[0]).join(''));
+  return { id, f, bare: fold(c.n.replace(/\([^)]*\)/g, '')).replace(/[:\s]+/g, ' ').trim(), w: words(c.n), x: hid, g: words(SYS[sysOf(id)].name + (sysOf(id) === 'paediatrics' ? ' child children infant baby kids' : sysOf(id) === 'obstetrics' ? ' pregnancy pregnant' : '')), a: a.map(x => ({ t: x, f: fold(x).replace(/[:\s]+/g, ' ').trim(), w: words(x) })) };
+});
+const NM = Object.fromEntries(NAMES.map(n => [n.id, n]));
+const terms = s => { const w = words(s), k = w.filter(x => !STOP.has(x)); return k.length ? k : w; };
+const allIn = (ts, ws) => ts.every(t => ws.some(w => w.startsWith(t)));
+function nameScore(n, f, ts) {
+  if (n.f === f || n.bare === f) return 100;
+  for (const a of n.a) if (a.f === f) return 96;
+  if (n.x.includes(f)) return 92;
+  if (n.bare.startsWith(f + ' ')) return 90 - n.w.length * .4;
+  if (n.f.startsWith(f)) return 84 - n.w.length * .4;
+  if (allIn(ts, n.w)) return 74 - n.w.length * .6;
+  for (const a of n.a) if (a.f.startsWith(f)) return 70 - a.w.length * .5;
+  for (const a of n.a) if (allIn(ts, a.w)) return 60 - a.w.length * .5;
+  const pool = n.w.concat(...n.a.map(a => a.w)); if (allIn(ts, pool)) return 45;
+  if (ts.length > 1 && ts.some(t => pool.some(w => w.startsWith(t))) && allIn(ts, pool.concat(n.g))) return 72 - n.w.length * .6;
+  return 0;
+}
+function dist(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return 9;
+  let p = [], pp, r = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { pp = p; p = r; r = [i]; for (let j = 1; j <= b.length; j++) { r[j] = Math.min(p[j] + 1, r[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) r[j] = Math.min(r[j], pp[j - 2] + 1); } }
+  return r[b.length];
+}
+function byName(s) {
+  const f = fold(s).replace(/[:\s]+/g, ' ').trim(), ts = terms(s); if (!f || !ts.length) return [];
+  const out = NAMES.map(n => ({ id: n.id, s: nameScore(n, f, ts) })).filter(x => x.s), top = out.some(x => x.s >= 92);
+  return out.filter(x => !(f.length < 4 && top) || x.s >= 92 || NM[x.id].w.includes(f) || NM[x.id].a.some(a => a.w.includes(f))).sort((a, b) => b.s - a.s || C[a.id].n.length - C[b.id].n.length);
+}
+function nearNames(s) {
+  const ts = terms(s).filter(t => t.length > 3); if (!ts.length) return [];
+  return NAMES.map(n => { let sum = 0; const ws = n.w.concat(...n.a.map(a => a.w)); for (const t of ts) { const mx = t.length > 7 ? 2 : 1; let b = 9; for (const w of ws) { if (w[0] !== t[0] && t.length < 6) continue; b = Math.min(b, dist(t, w, mx), w.length > t.length ? dist(t, w.slice(0, t.length), mx) : 9); } if (b > mx) return null; sum += b; } return { id: n.id, s: sum + n.w.length * .05 }; }).filter(Boolean).sort((a, b) => a.s - b.s);
+}
+/* text inside cards: one entry per line */
+const KIND = { 'DEFINITION / EPIDEMIOLOGY': 'def', 'AETIOLOGY / RISK FACTORS': 'def', OVERVIEW: 'def', 'WHAT IT IS': 'def', 'LAW AND GUIDANCE': 'def', 'BACKGROUND AND GUIDANCE': 'def', 'CLINICAL FEATURES': 'fea', 'KEY RULES': 'fea', 'KEY POINTS': 'fea', INVESTIGATIONS: 'inv', DIAGNOSIS: 'inv', CHECK: 'inv', 'CHECK AND RECORD': 'inv', 'EXAM PEARLS': 'prl' };
+const WHERE = [['nam', 'Condition name'], ['eme', 'Emergency box'], ['def', 'Definition and causes'], ['fea', 'Clinical features'], ['inv', 'Investigations'], ['man', 'Management'], ['prl', 'Exam pearls'], ['tab', 'Tables']];
+const WN = Object.fromEntries(WHERE);
+let TEXT = null;
+function buildText() {
+  if (TEXT) return; TEXT = [];
+  for (const id in C) {
+    const d = DATA[sysOf(id)].cards[id], L = [], add = (k, t, n) => { t = plain(t); L.push({ k, t, f: ' ' + words(t).join(' ') + ' ', n }); };
+    if (d.e) add('eme', d.e);
+    d.b.forEach(b => b[1].forEach(x => add(KIND[b[0]] || 'def', x)));
+    d.m.forEach(m => m[1].forEach(x => add('man', x)));
+    (d.t || []).forEach(t => { if (t.rows && !t.ptr) t.rows.forEach(r => add('tab', r.join('; '), t.n)); if (t.caps) t.caps.forEach(x => add('tab', x, t.n)); });
+    TEXT.push({ id, L, all: L.map(l => l.f).join('') });
+  }
+}
+const bodyT = t => ' ' + t + (t.length < 4 ? ' ' : '');
+function inText(s) {
+  const ts = terms(s).map(bodyT); if (!TEXT || !ts.length || (ts.length === 1 && ts[0].length < 4)) return [];
+  const W = { eme: 3, fea: 3, prl: 3, inv: 2.5, man: 2.5, def: 2, tab: 1 }, out = [], f = ' ' + words(s).join(' ');
+  for (const c of TEXT) {
+    if (!ts.every(t => c.all.includes(t))) continue;
+    let best = null, sc = 0; const kinds = {};
+    for (const l of c.L) {
+      const n = ts.filter(t => l.f.includes(t)).length; if (!n) continue;
+      const full = n === ts.length, v = (full ? 20 : n * 3) + W[l.k] + (ts.length > 1 && l.f.includes(f) ? 8 : 0) - l.f.length / 400;
+      if (full || ts.length > 1) kinds[l.k] = Math.max(kinds[l.k] || 0, full ? 2 : 1);
+      if (!best || v > best.v) best = { v, l }; sc += full ? 1 : .1;
+    }
+    out.push({ id: c.id, s: best.v + Math.min(sc, 6), l: best.l, kinds });
+  }
+  const got = new Set(); return out.sort((a, b) => b.s - a.s).filter(x => { const h = homeOf(x.id); return got.has(h) ? false : got.add(h); });
+}
+const TB = IX.tables.filter(t => t[1] && !t[5]).map(t => ({ n: t[0], t: t[1], w: words(t[1]) }));
+const inTables = s => { const ts = terms(s); return ts.length ? TB.filter(t => ts.every(x => x.length < 4 ? t.w.includes(x) : t.w.some(w => w.startsWith(x)))) : []; };
+let DR = null;
+const ASK = new Set(['side', 'effect', 'effects', 'dose', 'doses', 'mechanism', 'contraindication', 'contraindications', 'class', 'drug', 'drugs', 'examples']);
+function inDrugs(s) {
+  if (!TEXT) return [];
+  if (!DR) DR = IX.systems.flatMap(S => DATA[S.id].drugs.filter(t => t.head[0] === 'Drug class').flatMap(t => t.rows.map(r => ({ sys: S.id, r, f: ' ' + words(r[0] + ' ' + r[4]).join(' ') }))));
+  const ts = terms(s).filter(t => !ASK.has(t)); if (!ts.length || ts.join('').length < 4) return [];
+  return DR.filter(d => ts.every(t => d.f.includes(' ' + t)));
+}
+const drugHits = (s, r, n) => { const got = new Set(); return inDrugs(s).filter(d => { const k = fold(d.r[0]); return got.has(k) ? false : got.add(k); }).slice(0, n); };
+const drugQ = s => enc(terms(s).filter(t => !ASK.has(t)).join(' '));
+const tHref = n => { const t = T[n]; return t.card ? `${href(t.card)}${C[t.card].h ? '&' : '?'}t=${n}` : `#/${t.sys}?t=${n}`; };
+
+/* ---------- search box ---------- */
+let opts = [], sel = -1;
+function openDrop(html) { drop.innerHTML = html; drop.hidden = false; q.setAttribute('aria-expanded', 'true'); opts = $$('.opt', drop); sel = -1; opts.forEach((o, i) => { o.id = 'o' + i; o.setAttribute('role', 'option'); }); }
+function closeDrop() { drop.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); sel = -1; }
+function pick(i) { if (!opts.length) return; opts.forEach(o => o.removeAttribute('aria-selected')); sel = (i + opts.length) % opts.length; const o = opts[sel]; o.setAttribute('aria-selected', 'true'); o.scrollIntoView({ block: 'nearest' }); q.setAttribute('aria-activedescendant', o.id); }
+const enc = encodeURIComponent, sHref = s => `#/search?q=${enc(s)}`;
+function suggest() {
+  const s = q.value.trim(); $('#clear').hidden = !q.value; $('#hint').hidden = !!q.value;
+  if (!s) return closeDrop();
+  const r = rx(terms(s)), nm = byName(s), seen = new Set(nm.slice(0, 7).map(x => x.id)); let h = '';
+  const one = (id, sub) => `<a class="opt" style="${col(id)}" href="${href(id)}"><b>${hl(C[id].n, r)}</b><span class="tag">${SYS[sysOf(id)].name}</span>${sub || ''}</a>`;
+  if (nm.length) h += '<h2>Conditions</h2>' + nm.slice(0, 7).map(x => { const c = C[x.id], via = !words(c.n).some(w => terms(s).some(t => w.startsWith(t))) && (c.a || []).find(a => terms(s).every(t => words(a).some(w => w.startsWith(t)))); return one(x.id, via && via.length > 3 ? `<small>Also called ${hl(via, r)}</small>` : c.q ? `<small>${esc(c.q)}</small>` : ''); }).join('');
+  if (TEXT) {
+    const tx = inText(s).filter(x => !seen.has(homeOf(x.id))).slice(0, 5);
+    if (tx.length) h += '<h2>Inside the cards</h2>' + tx.map(x => `<a class="opt" style="${col(x.id)}" href="${href(x.id)}${href(x.id).includes('?') ? '&' : '?'}q=${enc(s)}"><b>${esc(C[x.id].n)}</b><span class="tag">${WN[x.l.k]}</span><small>${hl(x.l.t, r)}</small></a>`).join('');
+  } else loadAll().then(() => { if (q.value.trim() !== s || document.activeElement !== q) return; const keep = sel >= 0 && opts[sel].getAttribute('href'); suggest(); if (keep) pick(Math.max(0, opts.findIndex(o => o.getAttribute('href') === keep))); }, () => {});
+  const tb = inTables(s).slice(0, 3);
+  if (tb.length) h += '<h2>Tables</h2>' + tb.map(t => `<a class="opt" style="--c:#${SYS[T[t.n].sys].color}" href="${tHref(t.n)}"><b>${hl(t.t, r)}</b><span class="tag">${SYS[T[t.n].sys].name}</span></a>`).join('');
+  const dr = drugHits(s, r, 2);
+  if (dr.length) h = (nm.length ? h : '') + '<h2>Drug tables</h2>' + dr.map(d => `<a class="opt" style="--c:#546E7A" href="#/drugs?q=${drugQ(s)}"><b>${hl(d.r[0], r)}</b><span class="tag">Drugs</span><small>Side effects: ${esc(d.r[2])}</small></a>`).join('') + (nm.length ? '' : h);
+  if (!h) { const nr = nearNames(s).slice(0, 5); h = nr.length ? '<h2>Did you mean</h2>' + nr.map(x => one(x.id)).join('') : `<p class="none">${TEXT ? 'No card mentions this. Try a shorter word or another spelling.' : 'Searching inside the cards'}</p>`; }
+  if (TEXT || nm.length) h += `<a class="opt all" href="${sHref(s)}">See all results for “${esc(s)}”</a>`;
+  openDrop(h);
+}
+q.addEventListener('input', suggest);
+q.addEventListener('focus', () => { loadAll().catch(() => {}); if (q.value.trim()) suggest(); });
+q.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); drop.hidden ? suggest() : pick(sel + 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); pick(sel - 1); }
+  else if (e.key === 'Escape') { drop.hidden ? q.blur() : closeDrop(); }
+  else if (e.key === 'Enter') { const s = q.value.trim(); if (!s) return; const o = opts[sel]; closeDrop(); location.hash = o ? o.getAttribute('href') : sHref(s); q.blur(); }
+});
+$('#clear').addEventListener('click', () => { q.value = ''; suggest(); q.focus(); });
+drop.addEventListener('click', e => { if (e.target.closest('a')) { closeDrop(); q.blur(); } });
+document.addEventListener('pointerdown', e => { if (!finder.contains(e.target)) closeDrop(); });
+document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); q.focus(); q.select(); } });
+
+/* ---------- drawing cards ---------- */
+let HL = null;
+function txt(s) {
+  return s.split(/(\{\{[^{}]*\}\})/).map(p => {
+    const m = /^\{\{([^|]*)\|(.*)\}\}$/.exec(p); if (!m) return hl(p, HL);
+    if (m[1][0] === '@') return `<a class="x" href="#/${m[1].slice(1).split('/')[0]}">${hl(m[2], HL)}</a>`;
+    return `<a class="x" href="${href(m[1])}" title="${esc(C[m[1]].n)}, ${SYS[sysOf(m[1])].name}">${hl(m[2], HL)}</a>`;
+  }).join('');
+}
+const LAB = { 'DEFINITION / EPIDEMIOLOGY': ['Definition and epidemiology', 1], 'AETIOLOGY / RISK FACTORS': ['Aetiology and risk factors', 2], 'CLINICAL FEATURES': ['Clinical features', 3], INVESTIGATIONS: ['Investigations', 4], OVERVIEW: ['Overview', 1], DIAGNOSIS: ['Diagnosis', 4], 'EXAM PEARLS': ['Exam pearls', 2], 'WHAT IT IS': ['What it is', 1], 'LAW AND GUIDANCE': ['Law and guidance', 2], 'KEY RULES': ['Key rules', 3], 'CHECK AND RECORD': ['Check and record', 4], 'BACKGROUND AND GUIDANCE': ['Background and guidance', 2], 'KEY POINTS': ['Key points', 3], CHECK: ['Check', 4] };
+function table(t) {
+  if (t.ptr) return '';
+  if (t.note) return `<p>${txt(t.note)}</p>`;
+  const h = t.title ? `<h2>${esc(t.title)}</h2>` : '';
+  if (t.fig) return `<div class="tb" id="t${t.n}">${h}<div class="figs">${t.fig.map((f, i) => `<figure><button type="button" data-zoom aria-label="Enlarge: ${esc(t.caps[i] || 'picture')}"><img data-pic="${f}" data-pack="${t.pk}" width="${t.wh[i][0]}" height="${t.wh[i][1]}" alt="${esc(t.caps[i] || '')}"></button><figcaption>${esc(t.caps[i] || '')}</figcaption></figure>`).join('')}</div></div>`;
+  return `<div class="tb" id="t${t.n}">${h}<div class="scroll"><table><thead><tr>${t.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${txt(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+function body(d) {
+  const bx = b => { const [l, k] = LAB[b[0]] || [b[0], 1]; return `<section class="box k${k}${b[0] === 'EXAM PEARLS' && d.b.length % 2 ? ' wide' : ''}"><h2>${l}</h2>${b[1].map(x => `<p>${txt(x)}</p>`).join('')}</section>`; };
+  return (d.e ? `<p class="emer"><b>Emergency:</b> ${txt(d.e)}</p>` : '') + `<div class="quad">${d.b.map(bx).join('')}</div>` +
+    `<section class="man"><h2>${d.mt === 'IN PRACTICE' ? 'In practice' : 'Management'}</h2>${d.m.map(m => (m[0] ? `<h3>${hl(m[0], HL)}</h3>` : '') + (m[1].length ? `<div>${m[1].map(x => `<p>${txt(x)}</p>`).join('')}</div>` : '')).join('')}</section>` + (d.t || []).map(table).join('');
+}
+const li = (id, sub) => `<li><a style="${col(id)}" href="${href(id)}">${esc(C[id].n)}<small>${sub || SYS[sysOf(id)].name}</small></a></li>`;
+function long(list, n) { return `<ul>${list.slice(0, n).join('')}</ul>` + (list.length > n ? `<ul hidden>${list.slice(n).join('')}</ul><button class="more" type="button" data-more>Show ${list.length - n} more</button>` : ''); }
+const items = (sys, sec) => SYS[sys].sections.find(s => s.id === sec).items;
+
+function drawCard(id, P) {
+  const sys = sysOf(id), S = SYS[sys], c = C[id], sec = S.sections.find(s => s.id === c.s);
+  return load(sys).then(async D => {
+    const d = D.cards[id], vs = d.v || []; await Promise.all(vs.map(v => load(sysOf(v))));
+    const vid = vs.find(v => sysOf(v) === P.v) || id, vd = DATA[sysOf(vid)].cards[vid];
+    HL = P.q ? rx(terms(P.q)) : null;
+    const side = `<nav class="side" aria-label="${S.name}"><a href="#/${sys}">${S.name}</a>${S.sections.map(s => `<details${s === sec ? ' open' : ''}><summary>${esc(s.name)}</summary><ul>${s.items.map(([n, i]) => `<li><a href="${href(i)}"${i === id ? ' aria-current="page"' : ''}>${esc(n)}${sysOf(homeOf(i)) !== sys ? `<small>in ${SYS[sysOf(homeOf(i))].name}</small>` : ''}</a></li>`).join('')}</ul></details>`).join('')}</nav>`;
+    const base = c.n.split(':')[0], sib = d.g && d.g.length > 1 ? `<div class="types" aria-label="Types of ${esc(base)}">${d.g.map(i => `<a href="#/${i}"${i === id ? ' aria-current="page"' : ''}>${esc(C[i].n.slice(base.length + 1).trim())}</a>`).join('')}</div>` : '';
+    const vers = vs.length ? `<div class="vers">${[id, ...vs].map(v => `<a href="#/${id}${v === id ? '' : '?v=' + sysOf(v)}" style="${col(v)}"${v === vid ? ' aria-current="page"' : ''}>${v === id ? 'Full card: ' + S.name : SYS[sysOf(v)].name + ' notes'}</a>`).join('')}</div>` : '';
+    const twin = (d.w || []).map(([i, l]) => `<p class="twin">${l}: <a href="${href(i)}">${esc(C[i].n)}</a> in ${SYS[sysOf(i)].name}</p>`).join('');
+    const flat = S.sections.flatMap(s => s.items.filter(x => homeOf(x[1]) === x[1] && sysOf(x[1]) === sys).map(x => x[1])), k = flat.indexOf(id);
+    const step = (i, l) => i ? `<a href="#/${i}"><span>${l}</span><b>${esc(C[i].n)}</b></a>` : '';
+    const from = [...new Set((d.f || []).map(homeOf))].filter(i => i !== id && !(d.r || []).includes(i));
+    const rail = [
+      d.r ? `<section><h2>Related conditions</h2>${long(d.r.map(i => li(i)), 8)}</section>` : '',
+      c.l ? `<section><h2>Also listed in</h2><ul>${c.l.map(s => `<li><a style="--c:#${SYS[s].color}" href="#/${s}">${SYS[s].name}</a></li>`).join('')}</ul></section>` : '',
+      d.c && d.c.filter(n => T[n].title).length ? `<section><h2>Compared in</h2>${long(d.c.filter(n => T[n].title).map(n => `<li><a style="--c:#${SYS[T[n].sys].color}" href="${tHref(n)}">${esc(T[n].title)}<small>${SYS[T[n].sys].name}</small></a></li>`), 5)}</section>` : '',
+      from.length ? `<section><h2>Mentioned in</h2>${long(from.map(i => li(i)), 6)}</section>` : ''].join('');
+    paint(`<div class="shell" style="--c:#${S.color}">${side}<main id="main" class="card" tabindex="-1"><p class="crumb"><a href="#/${sys}">${S.name}</a> / <a href="#/${sys}?s=${sec.id}">${esc(sec.name)}</a></p><h1>${esc(c.n)}</h1>${sib}${twin}${vers}${vid !== id && C[vid].n !== c.n ? `<h2 class="vname">${esc(C[vid].n)}</h2>` : ''}<div>${body(vd)}</div><nav class="step" aria-label="Next and previous">${step(flat[k - 1], 'Previous')}${step(flat[k + 1], 'Next')}</nav></main><aside class="rail" aria-label="Links from this card">${rail}</aside></div>`, c.n);
+    const cur = $('.side [aria-current]'), sd = $('.side'); if (cur) sd.scrollTop = cur.offsetTop - 160;
+    if (P.t && $('#t' + P.t)) $('#t' + P.t).scrollIntoView();
+    else if (HL) { const m = $('.card mark'); if (m && m.getBoundingClientRect().bottom > innerHeight) m.scrollIntoView({ block: 'center' }); }
+    HL = null;
+  });
+}
+
+/* ---------- pages ---------- */
+function paint(html, title, keep) { app.innerHTML = html; document.title = title ? title + ' | MLA Clinical Reference' : 'MLA Clinical Reference'; if (!keep) scrollTo(0, 0); pictures(); }
+const sum = S => new Set(S.sections.flatMap(s => s.items.map(i => homeOf(i[1])))).size;
+function home() {
+  paint(`<div class="hero"><div><h1>MLA High-Yield Clinical Reference</h1><div id="slot"></div><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems. Press <kbd>/</kbd> on any page to search.</p></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}">${S.name}<span>${sum(S)} conditions</span></a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
+}
+function systemPage(sys, tab, P) {
+  const S = SYS[sys], tabs = [['', 'Conditions'], ['quick', 'Quick reference'], ['tables', 'Tables'], ['drugs', sys === 'ethics' ? 'Laws and cases' : 'Drugs'], ['sources', 'Guidelines used']];
+  return load(sys).then(D => {
+    let h = '';
+    if (!tab) h = `<div class="tools"><div class="field"><label for="f">Filter ${S.name}</label><input id="f" type="text" autocomplete="off"></div><label class="check"><input type="checkbox" id="fe"> Emergencies only</label><span class="count" id="n" role="status"></span></div>` + S.sections.map(s => { const st = (D.secTables[s.id] || []).filter(t => !t.ptr); return `<section class="sec" id="s-${s.id}"><h2>${esc(s.name)}<span>${s.items.length}</span></h2><ul class="names">${s.items.map(([n, i]) => `<li data-k="${esc(fold(n))}" data-id="${i}"${C[i].e ? ' data-e' : ''}><a href="${href(i)}"><span>${esc(n)}</span>${C[i].e ? '<span class="em">Emergency</span>' : ''}${sysOf(homeOf(i)) !== sys ? `<span class="home-in">Full card in ${SYS[sysOf(homeOf(i))].name}</span>` : ''}</a></li>`).join('')}</ul>${st.map(t => `<details class="sectab"${P.t == t.n ? ' open' : ''}><summary>${esc(t.title || 'Table')}</summary>${table({ ...t, title: '' })}</details>`).join('')}</section>`; }).join('');
+    else if (tab === 'quick') h = `<div class="tools"><div class="field"><label for="f">Filter this table</label><input id="f" type="text" autocomplete="off"></div><span class="count" id="n" role="status"></span></div><div class="scroll qr"><table><thead><tr><th scope="col">Condition</th><th scope="col">Presentation</th><th scope="col">Key investigation</th><th scope="col">First-line management</th></tr></thead><tbody>${D.quick.map(([r, i]) => r.length < 2 ? `<tr class="grp"><td colspan="4">${esc(r[0])}</td></tr>` : `<tr data-k="${esc(fold(r.join(' ')))}">${r.map((x, j) => `<td>${j === 0 && i ? `<a href="${href(i)}">${esc(x)}</a>` : esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    else if (tab === 'drugs') h = D.drugs.map(t => `<div class="tb"><h2>${esc(S.name)}${D.drugs.length > 1 ? ', part ' + t.part : ''}</h2><div class="scroll"><table><thead><tr>${t.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
+    else if (tab === 'tables') h = `<div class="list">${IX.tables.filter(t => t[2] === sys && t[1]).map(t => `<a class="row" href="${tHref(t[0])}"><b>${esc(t[1])}</b><span>${t[5] ? 'Pictures' : 'Table'}</span><span>${t[4] ? esc(C[t[4]].n) : esc(S.sections.find(x => x.id === t[3]).name)}</span></a>`).join('')}</div>`;
+    else h = `<div class="src">${D.sources.map(([p, t]) => `<p>${D.sources.length > 1 ? `<b>Part ${p}.</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
+    paint(`<div style="--c:#${S.color}"><div class="band"><div><h1>${S.name}</h1><p>${sum(S)} conditions in ${S.sections.length} sections</p><nav class="tabs" aria-label="${S.name} views">${tabs.map(([k, l]) => `<a href="#/${sys}${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div></div><main id="main" class="wrap" tabindex="-1">${h}</main></div>`, S.name);
+    if (!tab) {
+      const go = () => { const f = terms($('#f').value), e = $('#fe').checked; let n = 0; $$('.sec').forEach(s => { let m = 0; $$('.names li', s).forEach(l => { const c = C[l.dataset.id], ok = (!e || l.hasAttribute('data-e')) && f.every(t => (' ' + l.dataset.k + ' ' + fold((c.a || []).join(' '))).includes(' ' + t)); l.hidden = !ok; m += ok; }); s.hidden = !m; n += m; }); $('#n').textContent = n + (n === 1 ? ' condition' : ' conditions'); };
+      $('#f').oninput = go; $('#fe').onchange = go; go();
+      if (P.t && $('#t' + P.t)) $('#t' + P.t).closest('details').scrollIntoView(); else if (P.s && $('#s-' + P.s)) $('#s-' + P.s).scrollIntoView();
+    }
+    if (tab === 'quick') { const go = () => { const f = terms($('#f').value); let n = 0; $$('tr[data-k]').forEach(r => { const ok = f.every(t => r.dataset.k.includes(t)); r.hidden = !ok; n += ok; }); $$('.grp').forEach(g => { let e = g.nextElementSibling, v = false; while (e && !e.classList.contains('grp')) { v = v || !e.hidden; e = e.nextElementSibling; } g.hidden = !v; }); $('#n').textContent = n + ' conditions'; }; $('#f').oninput = go; go(); }
+  });
+}
+const sysSel = v => `<div class="field"><label for="fs">System</label><select id="fs"><option value="">All systems</option>${IX.systems.map(s => `<option value="${s.id}"${s.id === v ? ' selected' : ''}>${s.name}</option>`).join('')}</select></div>`;
+const none = `<div class="empty"><h2>Nothing matches these filters</h2><p>Clear the text or untick a filter to see more.</p></div>`;
+function conditions(P) {
+  const all = Object.keys(C).filter(i => !C[i].h).sort((a, b) => fold(C[a].n).localeCompare(fold(C[b].n)));
+  paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">All conditions</h1><p class="lead">Every condition once, under its main system. Filter to narrow the list.</p><div class="tools"><div class="field"><label for="f">Name contains</label><input id="f" type="text" autocomplete="off"></div>${sysSel(P.sys)}<label class="check"><input type="checkbox" id="fe"> Emergency</label><label class="check"><input type="checkbox" id="fm"> Occurs in several systems</label><label class="check"><input type="checkbox" id="ft"> Has a table</label><label class="check"><input type="checkbox" id="fp"> Has pictures</label><span class="count" id="n" role="status"></span></div><div class="az" aria-label="Jump to letter">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(l => `<button type="button" data-l="${l}">${l}</button>`).join('')}</div><div id="out"></div></main>`, 'All conditions');
+  const go = () => {
+    const f = terms($('#f').value), s = $('#fs').value, on = k => $(k).checked;
+    const r = all.filter(i => { const c = C[i]; return (!s || sysOf(i) === s || (c.l || []).includes(s)) && (!on('#fe') || c.e) && (!on('#fm') || c.l) && (!on('#ft') || c.t) && (!on('#fp') || c.p) && allIn(f, words(c.n + ' ' + (c.a || []).join(' '))); });
+    let L = '', h = ''; const has = new Set();
+    r.forEach(i => { const c = C[i], l = /[a-z]/i.test(fold(c.n)[0]) ? fold(c.n)[0].toUpperCase() : '0 to 9'; if (l !== L) { h += `<div class="letter" id="l-${l[0]}">${l}</div>`; L = l; has.add(l); } h += `<a class="row" style="${col(i)}" href="#/${i}"><span style="color:inherit;font-size:inherit"><b>${esc(c.n)}</b>${c.e ? '<span class="em">Emergency</span>' : ''}</span><span class="tag">${SYS[sysOf(i)].name}</span><span>${esc(c.q || '')}</span></a>`; });
+    $('#out').innerHTML = r.length ? `<div class="list">${h}</div>` : none; $('#n').textContent = r.length.toLocaleString('en-GB') + (r.length === 1 ? ' condition' : ' conditions');
+    $$('.az button').forEach(b => b.disabled = !has.has(b.dataset.l));
+  };
+  $('.tools').oninput = go; $('.az').onclick = e => { const b = e.target.closest('button'); if (b) $('#l-' + b.dataset.l).scrollIntoView(); }; go();
+}
+function emergencies() {
+  return loadAll().then(() => {
+    const E = Object.keys(C).filter(i => C[i].e && !C[i].h).map(i => ({ i, t: DATA[sysOf(i)].cards[i].e }));
+    paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">Emergencies</h1><p class="lead">The emergency line from each time-critical card. Open the card for the full plan.</p><div class="tools"><div class="field"><label for="f">Find</label><input id="f" type="text" autocomplete="off"></div>${sysSel()}<span class="count" id="n" role="status"></span></div><div id="out"></div></main>`, 'Emergencies');
+    const go = () => { const f = terms($('#f').value).map(t => ' ' + t), s = $('#fs').value; let n = 0; const h = IX.systems.filter(S => !s || S.id === s).map(S => { const r = E.filter(e => sysOf(e.i) === S.id && f.every(t => (' ' + words(C[e.i].n + ' ' + (C[e.i].a || []).join(' ') + ' ' + plain(e.t)).join(' ')).includes(t))); n += r.length; return r.length ? `<div class="tb" style="--c:#${S.color}"><h2>${S.name}</h2><div class="scroll"><table><tbody>${r.map(e => `<tr><td style="width:28%"><a href="#/${e.i}">${esc(C[e.i].n)}</a></td><td>${txt(e.t)}</td></tr>`).join('')}</tbody></table></div></div>` : ''; }).join(''); $('#out').innerHTML = h || none; $('#n').textContent = n + ' emergencies'; };
+    $('.tools').oninput = go; go();
+  });
+}
+function tablesPage() {
+  paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">Comparison tables</h1><p class="lead">Scores, classifications and side by side comparisons from every system.</p><div class="tools"><div class="field"><label for="f">Title contains</label><input id="f" type="text" autocomplete="off"></div>${sysSel()}<span class="count" id="n" role="status"></span></div><div id="out"></div></main>`, 'Comparison tables');
+  const go = () => { const f = terms($('#f').value), s = $('#fs').value, r = IX.tables.filter(t => t[1] && !t[5] && (!s || t[2] === s) && allIn(f, words(t[1] + ' ' + (t[4] ? C[t[4]].n : '')))); $('#out').innerHTML = r.length ? `<div class="list">${r.map(t => `<a class="row" style="--c:#${SYS[t[2]].color}" href="${tHref(t[0])}"><b>${esc(t[1])}</b><span class="tag">${SYS[t[2]].name}</span><span>${t[4] ? esc(C[t[4]].n) : esc(SYS[t[2]].sections.find(x => x.id === t[3]).name)}</span></a>`).join('')}</div>` : none; $('#n').textContent = r.length + ' tables'; };
+  $('.tools').oninput = go; go();
+}
+function drugsPage(P) {
+  return loadAll().then(() => {
+    const R = IX.systems.flatMap(S => DATA[S.id].drugs.filter(t => t.head[0] === 'Drug class').flatMap(t => t.rows.map(r => ({ S, r, f: ' ' + words(r.join(' ')).join(' ') }))));
+    paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">Drugs</h1><p class="lead">Every drug class table in one place. Search by class, drug, side effect or contraindication.</p><div class="tools"><div class="field"><label for="f">Find a drug</label><input id="f" type="text" autocomplete="off" value="${esc(P.q || '')}"></div>${sysSel()}<span class="count" id="n" role="status"></span></div><div id="out"></div></main>`, 'Drugs');
+    const go = () => { const ts = terms($('#f').value), s = $('#fs').value, x = ts.length ? rx(ts) : null, r = R.filter(d => (!s || d.S.id === s) && ts.every(t => d.f.includes(' ' + t))); $('#out').innerHTML = r.length ? `<div class="scroll qr"><table style="--c:#546E7A"><thead><tr><th scope="col">Drug class</th><th scope="col">Mechanism</th><th scope="col">Side effects</th><th scope="col">Contraindications</th><th scope="col">Examples</th><th scope="col">System</th></tr></thead><tbody>${r.map(d => `<tr>${d.r.map(c => `<td style="width:auto">${hl(c, x)}</td>`).join('')}<td style="width:auto"><a style="--c:#${d.S.color}" class="tag" href="#/${d.S.id}/drugs">${d.S.name}</a></td></tr>`).join('')}</tbody></table></div>` : none; $('#n').textContent = r.length + ' entries'; };
+    $('.tools').oninput = go; go();
+  });
+}
+function searchPage(P) {
+  const s = (P.q || '').trim(); q.value = s; $('#clear').hidden = !s; $('#hint').hidden = !!s;
+  return loadAll().then(() => {
+    const r = rx(terms(s)), M = new Map();
+    byName(s).forEach(x => M.set(x.id, { id: x.id, s: 100 + x.s, kinds: { nam: 2 } }));
+    inText(s).forEach(x => { const m = M.get(x.id); if (m) { Object.assign(m.kinds, x.kinds); m.l = x.l; } else if (!(C[x.id].h && M.has(C[x.id].h))) M.set(x.id, x); });
+    const all = [...M.values()].sort((a, b) => b.s - a.s), tb = inTables(s); let show = 40;
+    const dr = drugHits(s, r, 6);
+    if (!all.length && !tb.length && !dr.length) { const nr = nearNames(s).slice(0, 8); return paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">No results for “${esc(s)}”</h1><div class="empty">${nr.length ? `<h2>Did you mean</h2><ul>${nr.map(x => `<li><a href="#/${x.id}">${esc(C[x.id].n)}</a></li>`).join('')}</ul>` : '<h2>No card contains this</h2><p>Try one word, a shorter word or the full name instead of an abbreviation.</p>'}</div></main>`, 'Search'); }
+    const cnt = (f) => all.filter(f).length;
+    const box = (g, v, l, n) => n ? `<label><span><input type="checkbox" name="${g}" value="${v}">${l}</span><i>${n}</i></label>` : '';
+    paint(`<main id="main" class="wrap two" tabindex="-1"><form class="filt" aria-label="Filter results"><fieldset><legend>Found in</legend>${WHERE.map(([k, l]) => box('k', k, l, cnt(x => x.kinds[k]))).join('')}</fieldset><fieldset><legend>System</legend>${IX.systems.map(S => box('s', S.id, S.name, cnt(x => sysOf(x.id) === S.id))).join('')}</fieldset></form><div><h1 class="h1">Results for “${esc(s)}”</h1><p class="lead" id="n" role="status"></p><div id="out"></div></div></main>`, 'Search: ' + s);
+    const go = () => {
+      const g = n => $$(`.filt [name=${n}]:checked`).map(x => x.value), ks = g('k'), ss = g('s');
+      const l = all.filter(x => (!ks.length || ks.some(k => x.kinds[k])) && (!ss.length || ss.includes(sysOf(x.id))));
+      $('#n').textContent = l.length + (l.length === 1 ? ' card' : ' cards');
+      const best = x => { if (!ks.length || !TEXT) return x.l; const c = TEXT.find(z => z.id === x.id), ts = terms(s).map(bodyT); return c.L.filter(z => ks.includes(z.k)).sort((a, b) => ts.filter(t => b.f.includes(t)).length - ts.filter(t => a.f.includes(t)).length)[0] || x.l; };
+      $('#out').innerHTML = (l.slice(0, show).map(x => { const b = best(x), h = href(x.id), via = x.kinds.nam && !b; return `<a class="hit" style="${col(x.id)}" href="${h}${h.includes('?') ? '&' : '?'}q=${enc(s)}"><h2><span>${hl(C[x.id].n, r)}</span><span class="tag">${SYS[sysOf(x.id)].name}</span></h2>${b ? `<p><em>${WN[b.k]}:</em> ${hl(b.t.length > 320 ? b.t.slice(0, 320).replace(/\s\S*$/, '') : b.t, r)}</p>` : C[x.id].q ? `<p>${esc(C[x.id].q)}</p>` : ''}</a>`; }).join('') || none) + (l.length > show ? `<button class="more" type="button" id="mo">Show more results</button>` : '') + (dr.length && !ks.length && !ss.length ? `<h2 style="font-size:19px;margin:24px 0 8px">Drug tables</h2>` + dr.map(d => `<a class="hit" style="--c:#546E7A" href="#/drugs?q=${drugQ(s)}"><h2><span>${hl(d.r[0], r)}</span><span class="tag">${SYS[d.sys].name}</span></h2><p><em>Side effects:</em> ${esc(d.r[2])}</p><p><em>Contraindications:</em> ${esc(d.r[3])}</p></a>`).join('') : '') + (tb.length && !ks.length && !ss.length ? `<h2 style="font-size:19px;margin:24px 0 8px">Tables</h2>` + tb.slice(0, 12).map(t => `<a class="hit" style="--c:#${SYS[T[t.n].sys].color}" href="${tHref(t.n)}"><h2><span>${hl(t.t, r)}</span><span class="tag">${SYS[T[t.n].sys].name}</span></h2></a>`).join('') : '');
+      if ($('#mo')) $('#mo').onclick = () => { show += 60; go(); };
+    };
+    $('.filt').onchange = () => { show = 40; go(); }; go();
+  });
+}
+
+/* ---------- router ---------- */
+function route() {
+  const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
+  const isHome = !a; document.body.classList.toggle('home', isHome); closeDrop();
+  if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
+  if (a !== 'search' && !P.q) { q.value = ''; $('#clear').hidden = true; $('#hint').hidden = false; }
+  $$('.nav a').forEach(x => x.dataset.nav === (a || 'home') ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+  let r; const id = a + '/' + b;
+  if (isHome) { top_.insertBefore(finder, $('.nav')); home(); $('#slot').replaceWith(finder); }
+  else if (a === 'conditions') r = conditions(P);
+  else if (a === 'emergencies') r = emergencies();
+  else if (a === 'tables') r = tablesPage();
+  else if (a === 'drugs') r = drugsPage(P);
+  else if (a === 'search') r = searchPage(P);
+  else if (C[id]) { if (C[id].h) return location.replace(href(id)); r = drawCard(id, P); }
+  else if (SYS[a] && (!b || ['quick', 'drugs', 'sources', 'tables'].includes(b))) r = systemPage(a, b || '', P);
+  else paint(`<main id="main" class="wrap" tabindex="-1"><div class="empty"><h2>This page does not exist</h2><p>The condition may have been renamed. Search for it, or go to <a href="#/">all systems</a>.</p></div></main>`, 'Not found');
+  if (r && r.catch) r.catch(e => { console.error(e); paint(`<main id="main" class="wrap" tabindex="-1"><div class="empty"><h2>This page could not load</h2><p>A file in the data folder is missing or the connection dropped. Reload the page to try again.</p></div></main>`, 'Not loaded'); });
+}
+$('.skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus(); });
+app.addEventListener('click', e => {
+  const m = e.target.closest('[data-more]'); if (m) { m.previousElementSibling.hidden = false; m.remove(); }
+  const z = e.target.closest('[data-zoom]'); if (z) { const d = $('#zoom'); $('img', d).src = $('img', z).src; $('img', d).alt = $('img', z).alt; $('p', d).textContent = $('img', z).alt; d.showModal(); }
+});
+$('#zoomx').onclick = () => $('#zoom').close(); $('#zoom').onclick = e => { if (e.target.id === 'zoom') e.target.close(); };
+addEventListener('hashchange', route); route();
+(window.requestIdleCallback || setTimeout)(() => loadAll().catch(() => {}), { timeout: 2500 });
+})();
