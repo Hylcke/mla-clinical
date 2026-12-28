@@ -72,6 +72,23 @@ body.home .top{grid-template-columns:auto 1fr;}
 .div li a{display:block;padding:4px var(--s4);text-decoration:none;font-size:15px;line-height:1.4}
 .div li a:hover{background:var(--tint);text-decoration:underline;text-underline-offset:3px}
 
+/* cover: the systems as volumes on a shelf, height set by number of conditions */
+body.covered .top{display:none}
+body.covered #app{display:flex}
+.cover{flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:var(--s6);max-width:1500px;width:100%;margin:0 auto;padding:clamp(28px,7vh,80px) var(--s6) 0;outline:0}
+.cv h1{font-size:clamp(34px,4vw,56px);line-height:1.1;letter-spacing:-.015em;color:var(--navy);max-width:16ch}
+.cv p{font-size:20px;color:var(--soft);margin:var(--s4) 0 var(--s5)}
+.launch{display:inline-block;background:var(--navy);color:#fff;font-size:22px;font-weight:600;text-decoration:none;padding:16px 34px;border-radius:6px}
+.launch:hover{background:#1565C0}
+.launch:active{transform:translateY(1px)}
+.shelf{display:flex;align-items:flex-end;gap:4px;border-bottom:10px solid var(--navy);overflow-x:auto;padding-top:14px}
+.shelf a{flex:1 0 40px;height:calc(236px + var(--h)*clamp(60px,20vh,190px));background:var(--c);color:#fff;text-decoration:none;border-radius:3px 3px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:14px 0 10px;border-top:6px solid color-mix(in srgb,var(--c) 70%,black);transition:transform .16s ease-out;animation:rise .45s cubic-bezier(.2,.7,.3,1) backwards;animation-delay:calc(var(--i)*18ms)}
+.shelf a:hover,.shelf a:focus-visible{transform:translateY(-10px)}
+.shelf b{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:600;font-size:17px;white-space:nowrap}
+.shelf i{font-style:normal;font-size:15px;font-variant-numeric:tabular-nums}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.shelf a{animation:none;transition:none}}
+
 /* page frames */
 .wrap{max-width:1360px;margin:0 auto;padding:var(--s5)}
 .band{background:var(--c);color:#fff}

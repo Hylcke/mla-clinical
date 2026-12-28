@@ -162,7 +162,7 @@ q.addEventListener('keydown', e => {
 $('#clear').addEventListener('click', () => { q.value = ''; suggest(); q.focus(); });
 drop.addEventListener('click', e => { if (e.target.closest('a')) { closeDrop(); q.blur(); } });
 document.addEventListener('pointerdown', e => { if (!finder.contains(e.target)) closeDrop(); });
-document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); q.focus(); q.select(); } });
+document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); if (document.body.classList.contains('covered')) { location.hash = '#/'; setTimeout(() => q.focus(), 60); } else { q.focus(); q.select(); } } });
 
 /* ---------- drawing cards ---------- */
 let HL = null;
@@ -221,6 +221,11 @@ function paint(html, title, keep) { app.innerHTML = html; document.title = title
 const sum = S => new Set(S.sections.flatMap(s => s.items.map(i => homeOf(i[1])))).size;
 function home() {
   paint(`<div class="hero"><div><h1>MLA High-Yield Clinical Reference</h1><div id="slot"></div><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems. Press <kbd>/</kbd> on any page to search.</p></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}">${S.name}<span>${sum(S)} conditions</span></a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
+}
+function cover() {
+  const n = IX.systems.map(sum), lo = Math.min(...n), hi = Math.max(...n);
+  paint(`<main id="main" class="cover" tabindex="-1"><div class="cv"><h1>MLA High-Yield Clinical Reference</h1><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems</p><a class="launch" href="#/">Open the reference</a></div>
+    <nav class="shelf" aria-label="Open a system">${IX.systems.map((S, i) => `<a href="#/${S.id}" style="--c:#${S.color};--h:${((n[i] - lo) / (hi - lo)).toFixed(3)};--i:${i}" aria-label="${S.name}, ${n[i]} conditions"><b>${S.name}</b><i>${n[i]}</i></a>`).join('')}</nav></main>`);
 }
 function systemPage(sys, tab, P) {
   const S = SYS[sys], tabs = [['', 'Conditions'], ['quick', 'Quick reference'], ['tables', 'Tables'], ['drugs', sys === 'ethics' ? 'Laws and cases' : 'Drugs'], ['sources', 'Guidelines used']];
@@ -303,7 +308,8 @@ function searchPage(P) {
 /* ---------- router ---------- */
 function route() {
   const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
-  const isHome = !a; document.body.classList.toggle('home', isHome); closeDrop();
+  const isCover = !location.hash || location.hash === '#' || location.hash === '#cover', isHome = !a;
+  document.body.classList.toggle('covered', isCover); if (isCover) { document.body.classList.remove('home'); if (finder.parentNode !== top_) top_.insertBefore(finder, $('.nav')); closeDrop(); return cover(); } document.body.classList.toggle('home', isHome); closeDrop();
   if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
   if (a !== 'search' && !P.q) { q.value = ''; $('#clear').hidden = true; $('#hint').hidden = false; }
   $$('.nav a').forEach(x => x.dataset.nav === (a || 'home') ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
