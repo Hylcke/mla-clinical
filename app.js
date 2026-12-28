@@ -223,10 +223,33 @@ const sum = S => new Set(S.sections.flatMap(s => s.items.map(i => homeOf(i[1])))
 function home() {
   paint(`<div class="hero"><div><h1>MLA High-Yield Clinical Reference</h1><div id="slot"></div><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems. Press <kbd>/</kbd> on any page to search.</p></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}">${S.name}<span>${sum(S)} conditions</span></a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
 }
+/* start page: a real body; organs and names light up together */
 function cover() {
-  const n = IX.systems.map(sum), lo = Math.min(...n), hi = Math.max(...n);
-  paint(`<main id="main" class="cover" tabindex="-1"><div class="cv"><h1>MLA High-Yield Clinical Reference</h1><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems</p><a class="launch" href="#/systems">Open the reference</a></div>
-    <nav class="shelf" aria-label="Open a system">${IX.systems.map((S, i) => `<a href="#/${S.id}" style="--c:#${S.color};--h:${((n[i] - lo) / (hi - lo)).toFixed(3)};--i:${i}" aria-label="${S.name}, ${n[i]} conditions"><b>${S.name}</b><i>${n[i]}</i></a>`).join('')}</nav></main>`);
+  const B = window.MLA_BODY;
+  const fig = k => { const f = B[k], im = (o, c, s) => `<image class="${c}"${s ? ` data-s="${s}"` : ''} href="body/${o.src}${VER}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"/>`;
+    return `<svg class="fig fig-${k}" viewBox="0 0 ${f.w} ${f.h}" aria-hidden="true">${im(f.base, 'rest')}${Object.entries(f.lit).map(([s, o]) => im(o, 'lit', s)).join('')}${f.hit.map(([s, d]) => `<a href="#/${s}" data-s="${s}" tabindex="-1"><path d="${d}" fill-rule="evenodd"/></a>`).join('')}</svg>`; };
+  const cap = s => `<a href="#/${s}" data-s="${s}" tabindex="-1">${SYS[s].name}</a>`;
+  paint(`<main id="main" class="cover" tabindex="-1">
+    <div class="cv"><h1>MLA High-Yield Clinical Reference</h1><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems. Choose a system on the body or by name.</p><a class="launch" href="#/systems">Open the reference</a>
+      <nav aria-label="Open a system"><ul class="syslist">${IX.systems.map(S => `<li><a href="#/${S.id}" data-s="${S.id}" style="--c:#${S.color}">${S.name}<i>${sum(S)}</i></a></li>`).join('')}</ul></nav></div>
+    <div class="whole">${fig('body')}</div>
+    <div class="views">
+      <figure class="v1">${fig('head')}<figcaption>Head and neck</figcaption></figure>
+      <figure class="v1">${fig('pelvis')}<figcaption>Female pelvis</figcaption></figure>
+      <figure>${fig('womb')}<figcaption>${cap('obstetrics')}</figcaption></figure>
+      <figure>${fig('child')}<figcaption>${cap('paediatrics')}</figcaption></figure>
+      <div class="signs">${['infection', 'acute-care', 'general-practice', 'ethics'].map(s => `<figure>${fig('i-' + s)}<figcaption>${cap(s)}</figcaption></figure>`).join('')}</div>
+    </div>
+    <div class="flag" id="flag" hidden></div>
+    <p class="credit">Anatomy from BodyParts3D, © The Database Center for Life Science (CC BY-SA 2.1 Japan), the HuBMAP reference library (CC BY 4.0) and MakeHuman (CC0).</p></main>`);
+  const m = $('#main'), flag = $('#flag'); let now = '';
+  const light = s => { if (s === now) return; now = s; m.classList.toggle('on', !!s); $$('[data-s]', m).forEach(e => e.classList.toggle('is', e.dataset.s === s)); if (s) { flag.style.setProperty('--c', '#' + SYS[s].color); flag.innerHTML = `${SYS[s].name}<i>${sum(SYS[s])} conditions</i>`; } };
+  m.addEventListener('pointermove', e => { const a = e.target.closest('[data-s]'), g = a && a.closest('svg'); light(a ? a.dataset.s : ''); flag.hidden = !g;
+    if (g) { const r = g.getBoundingClientRect(), w = flag.offsetWidth, big = g.closest('.whole'); // beside the body, or over the caption of a small view
+      flag.style.transform = big ? `translate(${Math.min(r.right + 6, innerWidth - w - 8)}px,${Math.min(Math.max(e.clientY - 26, 8), innerHeight - 64)}px)` : `translate(${Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))}px,${Math.min(r.bottom + 2, innerHeight - 60)}px)`; } });
+  m.addEventListener('pointerleave', () => { light(''); flag.hidden = true; });
+  m.addEventListener('focusin', e => { const a = e.target.closest('[data-s]'); light(a ? a.dataset.s : ''); });
+  m.addEventListener('focusout', () => light(''));
 }
 function systemPage(sys, tab, P) {
   const S = SYS[sys], tabs = [['', 'Conditions'], ['quick', 'Quick reference'], ['tables', 'Tables'], ['drugs', sys === 'ethics' ? 'Laws and cases' : 'Drugs'], ['sources', 'Guidelines used']];
