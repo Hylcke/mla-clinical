@@ -15,7 +15,7 @@ const plain = s => s.replace(/\{\{[^|{}]*\|([^{}]*)\}\}/g, '$1');
 
 /* ---------- data loading (script tags, so it also works from a folder) ---------- */
 const PICS = {}, packs = {};
-window.MLA = { pics(k, o) { Object.assign(PICS, o); }, add(id, d) { DATA[id] = d; (waiting[id] || []).forEach(f => f(d)); delete waiting[id]; } };
+let DG = null, dgP; window.MLA = { drugs(o) { DG = o; }, pics(k, o) { Object.assign(PICS, o); }, add(id, d) { DATA[id] = d; (waiting[id] || []).forEach(f => f(d)); delete waiting[id]; } };
 function load(id) {
   if (DATA[id]) return Promise.resolve(DATA[id]);
   return new Promise((ok, no) => {
@@ -31,7 +31,8 @@ function pictures() {
   for (const k in by) (packs[k] = packs[k] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = `pictures/${k}.js${VER}`; s.onload = ok; s.onerror = no; document.head.append(s); }))
     .then(() => by[k].forEach(i => { i.src = PICS[i.dataset.pic]; })).catch(() => { delete packs[k]; });
 }
-let allP; const loadAll = () => allP || (allP = Promise.all(IX.systems.map(s => load(s.id))).then(buildText).catch(e => { allP = null; throw e; }));
+const loadDrugs = () => dgP || (dgP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = `data/drugs.js${VER}`; s.onload = () => ok(DG); s.onerror = () => { dgP = null; s.remove(); no(new Error('drugs')); }; document.head.append(s); }));
+let allP; const loadAll = () => allP || (allP = Promise.all([loadDrugs(), ...IX.systems.map(s => load(s.id))]).then(buildText).catch(e => { allP = null; throw e; }));
 
 /* ---------- text folding: oedema = edema, haem = hem, accents ignored ---------- */
 const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').replace(/[aoæœ]e|[æœ]/g, 'e').replace(/[-/]/g, ' ');
@@ -117,15 +118,17 @@ function inText(s) {
 const TB = IX.tables.filter(t => t[1] && !t[5]).map(t => ({ n: t[0], t: t[1], w: words(t[1]) }));
 const inTables = s => { const ts = terms(s); return ts.length ? TB.filter(t => ts.every(x => x.length < 4 ? t.w.includes(x) : t.w.some(w => w.startsWith(x)))) : []; };
 let DR = null;
-const ASK = new Set(['side', 'effect', 'effects', 'dose', 'doses', 'mechanism', 'contraindication', 'contraindications', 'class', 'drug', 'drugs', 'examples']);
-function inDrugs(s) {
-  if (!TEXT) return [];
-  if (!DR) DR = IX.systems.flatMap(S => DATA[S.id].drugs.filter(t => t.head[0] === 'Drug class').flatMap(t => t.rows.map(r => ({ sys: S.id, r, f: ' ' + words(r[0] + ' ' + r[4]).join(' ') }))));
-  const ts = terms(s).filter(t => !ASK.has(t)); if (!ts.length || ts.join('').length < 4) return [];
-  return DR.filter(d => ts.every(t => d.f.includes(' ' + t)));
+const ASK = new Set(['side', 'effect', 'effects', 'dose', 'doses', 'mechanism', 'contraindication', 'contraindications', 'class', 'drug', 'drugs', 'examples', 'monitoring', 'monitor', 'renal', 'impairment', 'hepatic']);
+const dHref = k => k.startsWith('c.') ? `#/class/${k.slice(2)}` : `#/drug/${k}`;
+/* every drug and every class once: own name first, then drugs found through their class */
+function drugHits(s, r, n) {
+  if (!DG) return [];
+  if (!DR) DR = [...Object.entries(DG.drugs).map(([k, d]) => ({ k, n: d.n, u: (d.u || []).length, w: words(d.n), g: d.c.flatMap(c => words(DG.classes[c].n)), sub: d.c.length ? d.c.map(c => DG.classes[c].n).join('; ') : 'Drug' })),
+    ...Object.entries(DG.classes).map(([k, c]) => ({ k: 'c.' + k, n: c.n, u: (c.u || []).length, w: words(c.n), g: [], cls: 1, sub: 'Drug class: ' + c.d.map(d => DG.drugs[d].n).join(', ') }))];
+  const ts = terms(s).filter(t => !ASK.has(t)); if (!ts.length || ts.join('').length < 3) return [];
+  const f = ts.join(' ');
+  return DR.map(d => ({ d, s: d.w.join(' ') === f ? 9 : d.w.join(' ').startsWith(f) ? 7 : allIn(ts, d.w) ? 5 : allIn(ts, d.w.concat(d.g)) ? 2 : 0 })).filter(x => x.s).sort((a, b) => b.s - a.s || b.d.u - a.d.u || a.d.n.length - b.d.n.length).slice(0, n).map(x => x.d);
 }
-const drugHits = (s, r, n) => { const got = new Set(); return inDrugs(s).filter(d => { const k = fold(d.r[0]); return got.has(k) ? false : got.add(k); }).slice(0, n); };
-const drugQ = s => enc(terms(s).filter(t => !ASK.has(t)).join(' '));
 const tHref = n => { const t = T[n]; return t.card ? `${href(t.card)}${C[t.card].h ? '&' : '?'}t=${n}` : `#/${t.sys}?t=${n}`; };
 
 /* ---------- search box ---------- */
@@ -146,8 +149,8 @@ function suggest() {
   } else loadAll().then(() => { if (q.value.trim() !== s || document.activeElement !== q) return; const keep = sel >= 0 && opts[sel].getAttribute('href'); suggest(); if (keep) pick(Math.max(0, opts.findIndex(o => o.getAttribute('href') === keep))); }, () => {});
   const tb = inTables(s).slice(0, 3);
   if (tb.length) h += '<h2>Tables</h2>' + tb.map(t => `<a class="opt" style="--c:#${SYS[T[t.n].sys].color}" href="${tHref(t.n)}"><b>${hl(t.t, r)}</b><span class="tag">${SYS[T[t.n].sys].name}</span></a>`).join('');
-  const dr = drugHits(s, r, 2);
-  if (dr.length) h = (nm.length ? h : '') + '<h2>Drug tables</h2>' + dr.map(d => `<a class="opt" style="--c:#546E7A" href="#/drugs?q=${drugQ(s)}"><b>${hl(d.r[0], r)}</b><span class="tag">Drugs</span><small>Side effects: ${esc(d.r[2])}</small></a>`).join('') + (nm.length ? '' : h);
+  const dr = drugHits(s, r, 3), first = dr.length && words(dr[0].n).join(' ').startsWith(terms(s).join(' '));
+  if (dr.length) { const x = '<h2>Drugs</h2>' + dr.map(d => `<a class="opt" style="--c:#546E7A" href="${dHref(d.k)}"><b>${hl(d.n, r)}</b><span class="tag">${d.cls ? 'Drug class' : 'Drug'}</span><small>${esc(d.sub)}</small></a>`).join(''); h = first ? x + h : h + x; }
   if (!h) { const nr = nearNames(s).slice(0, 5); h = nr.length ? '<h2>Did you mean</h2>' + nr.map(x => one(x.id)).join('') : `<p class="none">${TEXT ? 'No card mentions this. Try a shorter word or another spelling.' : 'Searching inside the cards'}</p>`; }
   if (TEXT || nm.length) h += `<a class="opt all" href="${sHref(s)}">See all results for “${esc(s)}”</a>`;
   openDrop(h);
@@ -170,6 +173,7 @@ let HL = null;
 function txt(s) {
   return s.split(/(\{\{[^{}]*\}\})/).map(p => {
     const m = /^\{\{([^|]*)\|(.*)\}\}$/.exec(p); if (!m) return hl(p, HL);
+    if (m[1][0] === '~') return `<a class="d" href="${dHref(m[1].slice(1))}">${hl(m[2], HL)}</a>`;
     if (m[1][0] === '@') return `<a class="x" href="#/${m[1].slice(1).split('/')[0]}">${hl(m[2], HL)}</a>`;
     return `<a class="x" href="${href(m[1])}" title="${esc(C[m[1]].n)}, ${SYS[sysOf(m[1])].name}">${hl(m[2], HL)}</a>`;
   }).join('');
@@ -297,12 +301,78 @@ function tablesPage() {
   const go = () => { const f = terms($('#f').value), s = $('#fs').value, r = IX.tables.filter(t => t[1] && !t[5] && (!s || t[2] === s) && allIn(f, words(t[1] + ' ' + (t[4] ? C[t[4]].n : '')))); $('#out').innerHTML = r.length ? `<div class="list">${r.map(t => `<a class="row" style="--c:#${SYS[t[2]].color}" href="${tHref(t[0])}"><b>${esc(t[1])}</b><span class="tag">${SYS[t[2]].name}</span><span>${t[4] ? esc(C[t[4]].n) : esc(SYS[t[2]].sections.find(x => x.id === t[3]).name)}</span></a>`).join('')}</div>` : none; $('#n').textContent = r.length + ' tables'; };
   $('.tools').oninput = go; go();
 }
+const NOTYET = '<span class="nyet">Not checked yet</span>';
+const has = (d, i) => d.r && !/^No /.test(d.r[i]);
+const dl_ = k => `<a class="d" href="#/drug/${k}">${esc(DG.drugs[k].n)}</a>`;
+function facts(d) {
+  const L = ['Monitoring', 'Renal impairment', 'Hepatic impairment'];
+  if (d.x) return `<p class="nyet">The BNF page for this specialist drug has no monitoring, renal or hepatic section. Follow the local chemotherapy protocol.</p>`;
+  if (!d.r) return `<p class="nyet">Monitoring, renal and hepatic advice: not checked in the BNF yet.</p>`;
+  return `<div class="facts">${L.map((l, i) => `<section class="f${i}"><h3>${l}</h3><p>${esc(d.r[i])}</p></section>`).join('')}</div><p class="from">Shortened from the BNF, checked 28 December 2026. eGFR in mL/minute/1.73 m².</p>`;
+}
+function classBox(id, me, tag) {
+  const c = DG.classes[id], T_ = tag || 'h2', more = c.d.filter(x => x !== me);
+  return `<section class="cls"><${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>${c.g && me ? '<p class="nyet">This entry covers several drugs together.</p>' : ''}<dl><dt>How it works</dt><dd>${esc(c.m)}</dd><dt>Side effects</dt><dd>${esc(c.s)}</dd><dt>Contraindications and cautions</dt><dd>${esc(c.c)}</dd>${more.length ? `<dt>${me ? 'Others in this group' : 'Drugs'}</dt><dd>${more.map(dl_).join(', ')}</dd>` : ''}</dl></section>`;
+}
+function usedIn(u) {
+  if (!u || !u.length) return '<p class="nyet">Not named in a card.</p>';
+  return IX.systems.map(S => { const l = u.filter(i => sysOf(i) === S.id); return l.length ? `<section style="--c:#${S.color}"><h3>${S.name}</h3><ul>${l.map(i => `<li><a href="${href(i)}">${esc(C[i].n)}</a></li>`).join('')}</ul></section>` : ''; }).join('');
+}
+function drugBody(k, panel) {
+  const H = panel ? 'h3' : 'h2', cls = k.startsWith('c.'), d = cls ? DG.classes[k.slice(2)] : DG.drugs[k]; if (!d) return null;
+  if (cls) { const ref = d.d.filter(x => DG.drugs[x].r); return { n: d.n, h: classBox(k.slice(2), '', H) + (panel || !d.d.length ? '' : `<${H} class="h">Monitoring, renal and hepatic impairment</${H}>${ref.length ? `<div class="scroll"><table style="--c:#546E7A"><thead><tr><th scope="col">Drug</th><th scope="col">Monitoring</th><th scope="col">Renal impairment</th><th scope="col">Hepatic impairment</th></tr></thead><tbody>${d.d.map(x => { const r = DG.drugs[x].r; return `<tr><td>${dl_(x)}</td>${r ? r.map(y => `<td>${esc(y)}</td>`).join('') : `<td colspan="3">${NOTYET}</td>`}</tr>`; }).join('')}</tbody></table></div>` : `<p>${NOTYET}</p>`}`), u: d.u }; }
+  const own = d.c.length ? d.c : (d.o || []), extra = d.c.length ? (d.o || []) : [];
+  return { n: d.n, h: facts(d) + own.map(c => classBox(c, k, H)).join('') + (extra.length ? `<p class="also">Also in combined entries: ${extra.map(c => `<a href="#/class/${c}">${esc(DG.classes[c].n)}</a>`).join('; ')}</p>` : ''), u: d.u };
+}
+function drugPage(k) {
+  return loadDrugs().then(() => {
+    const b = drugBody(k); if (!b) return paint(`<main id="main" class="wrap" tabindex="-1"><div class="empty"><h2>This drug is not in the reference</h2><p>Look for it in <a href="#/drugs">all drugs</a>.</p></div></main>`, 'Not found');
+    paint(`<main id="main" class="wrap drugp" tabindex="-1"><div><p class="crumb"><a href="#/drugs${k.startsWith('c.') ? '?v=classes' : ''}">${k.startsWith('c.') ? 'Drug classes' : 'Drugs'}</a></p><h1 class="h1">${esc(b.n)}</h1>${b.h}</div><aside class="used"><h2>Named in ${(b.u || []).length} card${(b.u || []).length === 1 ? '' : 's'}</h2>${usedIn(b.u)}</aside></main>`, b.n);
+  });
+}
+/* side panel: a drug opens beside the card, so the place in the card is kept */
+let panel = null, back = null;
+function closePanel(focus) { if (!panel) return; panel.remove(); panel = null; if (focus && back && back.isConnected) back.focus({ preventScroll: true }); }
+function openPanel(k, from) {
+  return loadDrugs().then(() => {
+    const b = drugBody(k, 1); if (!b) return; if (from && !from.closest('.panel')) back = from;
+    if (!panel) { panel = document.createElement('aside'); panel.className = 'panel'; panel.setAttribute('role', 'dialog'); document.body.append(panel); }
+    panel.setAttribute('aria-label', b.n);
+    const u = (b.u || []).filter(i => !location.hash.startsWith('#/' + i));
+    panel.innerHTML = `<header><h2>${esc(b.n)}</h2><button type="button" class="px">Close</button></header><div class="pb">${b.h}<p><a class="full" href="${dHref(k)}">Open the full page</a></p>${u.length ? `<h3 class="h">Also named in</h3><ul class="plist">${u.slice(0, 12).map(i => `<li><a style="${col(i)}" href="${href(i)}">${esc(C[i].n)}</a></li>`).join('')}</ul>${u.length > 12 ? `<p class="from">${u.length - 12} more on the full page.</p>` : ''}` : ''}</div>`;
+    $('.px', panel).focus({ preventScroll: true });
+  });
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('.px')) return closePanel(1);
+  const a = e.target.closest('a.d, .panel a[href^="#/class/"], .panel a[href^="#/drug/"]');
+  if (!a || a.classList.contains('full') || e.ctrlKey || e.metaKey || e.shiftKey || e.button || !a.closest('.card, .panel')) return;
+  e.preventDefault(); const h = a.getAttribute('href'); openPanel(h.startsWith('#/class/') ? 'c.' + h.slice(8) : h.slice(7), a);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel && drop.hidden && !$('dialog[open]')) closePanel(1); });
 function drugsPage(P) {
-  return loadAll().then(() => {
-    const R = IX.systems.flatMap(S => DATA[S.id].drugs.filter(t => t.head[0] === 'Drug class').flatMap(t => t.rows.map(r => ({ S, r, f: ' ' + words(r.join(' ')).join(' ') }))));
-    paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">Drugs</h1><p class="lead">Every drug class table in one place. Search by class, drug, side effect or contraindication.</p><div class="tools"><div class="field"><label for="f">Find a drug</label><input id="f" type="text" autocomplete="off" value="${esc(P.q || '')}"></div>${sysSel()}<span class="count" id="n" role="status"></span></div><div id="out"></div></main>`, 'Drugs');
-    const go = () => { const ts = terms($('#f').value), s = $('#fs').value, x = ts.length ? rx(ts) : null, r = R.filter(d => (!s || d.S.id === s) && ts.every(t => d.f.includes(' ' + t))); $('#out').innerHTML = r.length ? `<div class="scroll qr"><table style="--c:#546E7A"><thead><tr><th scope="col">Drug class</th><th scope="col">Mechanism</th><th scope="col">Side effects</th><th scope="col">Contraindications</th><th scope="col">Examples</th><th scope="col">System</th></tr></thead><tbody>${r.map(d => `<tr>${d.r.map(c => `<td style="width:auto">${hl(c, x)}</td>`).join('')}<td style="width:auto"><a style="--c:#${d.S.color}" class="tag" href="#/${d.S.id}/drugs">${d.S.name}</a></td></tr>`).join('')}</tbody></table></div>` : none; $('#n').textContent = r.length + ' entries'; };
-    $('.tools').oninput = go; go();
+  return loadDrugs().then(() => {
+    const D = Object.entries(DG.drugs).map(([k, d]) => { const cs = d.c.concat(d.o || []).map(c => DG.classes[c]); return { k, d, cn: (d.c.length ? d.c : d.o || []).map(c => DG.classes[c].n).join('; '), y: new Set([...cs.flatMap(c => c.y), ...(d.u || []).map(sysOf)]), f: ' ' + words([d.n, ...(d.r || []), ...d.c.map(c => { const x = DG.classes[c]; return x.n + ' ' + x.m + ' ' + x.s + ' ' + x.c; })].join(' ')).join(' ') }; }).sort((a, b) => a.d.n.localeCompare(b.d.n));
+    const K = Object.entries(DG.classes).map(([k, c]) => ({ k, c, y: new Set([...c.y, ...(c.u || []).map(sysOf)]), f: ' ' + words([c.n, c.m, c.s, c.c, ...c.d.map(x => DG.drugs[x].n)].join(' ')).join(' ') })).sort((a, b) => a.c.n.localeCompare(b.c.n));
+    const done = D.filter(x => x.d.r || x.d.x).length; let v = P.v === 'classes' ? 'classes' : 'drugs';
+    const tick = (n, l) => `<label class="check"><input type="checkbox" name="${n}">${l}</label>`;
+    paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">Drugs</h1><p class="lead">Each drug and each class appears once. Monitoring, renal and hepatic advice is shortened from the BNF; ${done} of ${D.length} drugs are checked so far.</p>
+      <div class="views2" role="group" aria-label="View"><button type="button" data-v="drugs"></button><button type="button" data-v="classes"></button></div>
+      <div class="tools"><div class="field"><label for="f">Find a drug, class, side effect or contraindication</label><input id="f" type="text" autocomplete="off" value="${esc(P.q || '')}"></div>${sysSel()}<span class="dopt">${tick('mon', 'Needs monitoring')}${tick('ren', 'Renal advice')}${tick('hep', 'Hepatic advice')}</span><span class="count" id="n" role="status"></span></div><div id="out"></div></main>`, 'Drugs');
+    const go = () => {
+      const ts = terms($('#f').value), s = $('#fs').value, x = ts.length ? rx(ts) : null, on = n => $(`[name=${n}]`).checked;
+      const hit = o => (!s || o.y.has(s)) && ts.every(t => o.f.includes(' ' + t));
+      const a = D.filter(o => hit(o) && (!on('mon') || has(o.d, 0)) && (!on('ren') || has(o.d, 1)) && (!on('hep') || has(o.d, 2))), b = K.filter(hit);
+      if (ts.length) { const nm = o => ts.every(t => words(o.d ? o.d.n : o.c.n).some(w => w.startsWith(t))) ? 0 : 1; a.sort((p, r) => nm(p) - nm(r)); b.sort((p, r) => nm(p) - nm(r)); }
+      $$('.views2 button').forEach(z => { z.setAttribute('aria-pressed', z.dataset.v === v); z.innerHTML = z.dataset.v === 'drugs' ? `Drugs A to Z <i>${a.length}</i>` : `Drug classes <i>${b.length}</i>`; });
+      $('.dopt').hidden = v !== 'drugs';
+      const cell = (o, i) => o.d.r ? `<span${has(o.d, i) ? '' : ' class="nyet"'}>${hl(o.d.r[i], x)}</span>` : i ? '<span></span>' : `<span class="nyet">${o.d.x ? 'No section in the BNF' : 'Not checked yet'}</span>`;
+      const R = v === 'drugs' ? a.map(o => `<a class="drow" href="#/drug/${o.k}"><b>${hl(o.d.n, x)}</b><span>${hl(o.cn, x)}</span>${cell(o, 0)}${cell(o, 1)}${cell(o, 2)}</a>`) : b.map(o => `<a class="drow k" href="#/class/${o.k}"><b>${hl(o.c.n, x)}</b><span>${hl(o.c.m, x)}</span><span>${hl(o.c.s, x)}</span><span>${o.c.d.map(d => hl(DG.drugs[d].n, x)).join(', ')}</span></a>`);
+      const hd = v === 'drugs' ? ['Drug', 'Class', 'Monitoring', 'Renal impairment', 'Hepatic impairment'] : ['Class', 'How it works', 'Side effects', 'Drugs'];
+      $('#out').innerHTML = R.length ? `<div class="list"><div class="drow head${v === 'drugs' ? '' : ' k'}" aria-hidden="true">${hd.map(h => `<span>${h}</span>`).join('')}</div>${R.join('')}</div>` : none;
+      $('#n').textContent = R.length + (v === 'drugs' ? ' drugs' : ' classes');
+    };
+    $('.tools').oninput = go; $('.views2').onclick = e => { const z = e.target.closest('button'); if (z) { v = z.dataset.v; go(); } }; go();
   });
 }
 function searchPage(P) {
@@ -322,7 +392,8 @@ function searchPage(P) {
       const l = all.filter(x => (!ks.length || ks.some(k => x.kinds[k])) && (!ss.length || ss.includes(sysOf(x.id))));
       $('#n').textContent = l.length + (l.length === 1 ? ' card' : ' cards');
       const best = x => { if (!ks.length || !TEXT) return x.l; const c = TEXT.find(z => z.id === x.id), ts = terms(s).map(bodyT); return c.L.filter(z => ks.includes(z.k)).sort((a, b) => ts.filter(t => b.f.includes(t)).length - ts.filter(t => a.f.includes(t)).length)[0] || x.l; };
-      $('#out').innerHTML = (l.slice(0, show).map(x => { const b = best(x), h = href(x.id), via = x.kinds.nam && !b; return `<a class="hit" style="${col(x.id)}" href="${h}${h.includes('?') ? '&' : '?'}q=${enc(s)}"><h2><span>${hl(C[x.id].n, r)}</span><span class="tag">${SYS[sysOf(x.id)].name}</span></h2>${b ? `<p><em>${WN[b.k]}:</em> ${hl(b.t.length > 320 ? b.t.slice(0, 320).replace(/\s\S*$/, '') : b.t, r)}</p>` : C[x.id].q ? `<p>${esc(C[x.id].q)}</p>` : ''}</a>`; }).join('') || none) + (l.length > show ? `<button class="more" type="button" id="mo">Show more results</button>` : '') + (dr.length && !ks.length && !ss.length ? `<h2 style="font-size:19px;margin:24px 0 8px">Drug tables</h2>` + dr.map(d => `<a class="hit" style="--c:#546E7A" href="#/drugs?q=${drugQ(s)}"><h2><span>${hl(d.r[0], r)}</span><span class="tag">${SYS[d.sys].name}</span></h2><p><em>Side effects:</em> ${esc(d.r[2])}</p><p><em>Contraindications:</em> ${esc(d.r[3])}</p></a>`).join('') : '') + (tb.length && !ks.length && !ss.length ? `<h2 style="font-size:19px;margin:24px 0 8px">Tables</h2>` + tb.slice(0, 12).map(t => `<a class="hit" style="--c:#${SYS[T[t.n].sys].color}" href="${tHref(t.n)}"><h2><span>${hl(t.t, r)}</span><span class="tag">${SYS[T[t.n].sys].name}</span></h2></a>`).join('') : '');
+      const strong = dr.length && words(dr[0].n).join(' ').startsWith(terms(s).join(' ')), drugBox = () => dr.length && !ks.length && !ss.length ? `<h2 class="grp2">Drugs</h2>` + dr.map(d => `<a class="hit" style="--c:#546E7A" href="${dHref(d.k)}"><h2><span>${hl(d.n, r)}</span><span class="tag">${d.cls ? 'Drug class' : 'Drug'}</span></h2><p>${esc(d.sub)}</p></a>`).join('') + (strong ? '<h2 class="grp2">Conditions</h2>' : '') : '';
+      $('#out').innerHTML = (strong ? drugBox() : '') + (l.slice(0, show).map(x => { const b = best(x), h = href(x.id), via = x.kinds.nam && !b; return `<a class="hit" style="${col(x.id)}" href="${h}${h.includes('?') ? '&' : '?'}q=${enc(s)}"><h2><span>${hl(C[x.id].n, r)}</span><span class="tag">${SYS[sysOf(x.id)].name}</span></h2>${b ? `<p><em>${WN[b.k]}:</em> ${hl(b.t.length > 320 ? b.t.slice(0, 320).replace(/\s\S*$/, '') : b.t, r)}</p>` : C[x.id].q ? `<p>${esc(C[x.id].q)}</p>` : ''}</a>`; }).join('') || none) + (l.length > show ? `<button class="more" type="button" id="mo">Show more results</button>` : '') + (strong ? '' : drugBox()) + (tb.length && !ks.length && !ss.length ? `<h2 style="font-size:19px;margin:24px 0 8px">Tables</h2>` + tb.slice(0, 12).map(t => `<a class="hit" style="--c:#${SYS[T[t.n].sys].color}" href="${tHref(t.n)}"><h2><span>${hl(t.t, r)}</span><span class="tag">${SYS[T[t.n].sys].name}</span></h2></a>`).join('') : '');
       if ($('#mo')) $('#mo').onclick = () => { show += 60; go(); };
     };
     $('.filt').onchange = () => { show = 40; go(); }; go();
@@ -332,17 +403,19 @@ function searchPage(P) {
 /* ---------- router ---------- */
 function route() {
   const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
-  const isCover = !a || a === 'cover', isHome = a === 'systems';
+  const isCover = !a || a === 'cover', isHome = a === 'systems'; closePanel();
   document.body.classList.toggle('covered', isCover); if (isCover) { document.body.classList.remove('home'); if (finder.parentNode !== top_) top_.insertBefore(finder, $('.nav')); closeDrop(); return cover(); } document.body.classList.toggle('home', isHome); closeDrop();
   if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
   if (a !== 'search' && !P.q) { q.value = ''; $('#clear').hidden = true; $('#hint').hidden = false; }
-  $$('.nav a').forEach(x => x.dataset.nav === (isHome ? 'home' : a) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+  $$('.nav a').forEach(x => x.dataset.nav === (isHome ? 'home' : a === 'drug' || a === 'class' ? 'drugs' : a) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
   let r; const id = a + '/' + b;
   if (isHome) { top_.insertBefore(finder, $('.nav')); home(); $('#slot').replaceWith(finder); }
   else if (a === 'conditions') r = conditions(P);
   else if (a === 'emergencies') r = emergencies();
   else if (a === 'tables') r = tablesPage();
   else if (a === 'drugs') r = drugsPage(P);
+  else if (a === 'drug') r = drugPage(b);
+  else if (a === 'class') r = drugPage('c.' + b);
   else if (a === 'search') r = searchPage(P);
   else if (C[id]) { if (C[id].h) return location.replace(href(id)); r = drawCard(id, P); }
   else if (SYS[a] && (!b || ['quick', 'drugs', 'sources', 'tables'].includes(b))) r = systemPage(a, b || '', P);
