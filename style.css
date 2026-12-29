@@ -448,6 +448,7 @@ body.home .top{grid-template-columns:auto 1fr auto}
 .about dd{margin:0}.about dd a{color:var(--link2);text-underline-offset:3px}
 .about dd p{margin:0 0 6px}.about dd p:last-child{margin-bottom:0}.about dd b{font-weight:600}
 .about ol{list-style:decimal;padding-left:1.3em;margin:0}.about ol+p{margin-top:8px}.about li{margin-bottom:4px;padding-left:3px}
+.about table.op{width:100%;margin-top:10px;font-size:inherit;border-top:1px solid var(--line)}.about .op tr:nth-child(n)>*{background:none;color:inherit;border:0;border-bottom:1px solid var(--line);padding:5px 0;font-weight:400;vertical-align:top}.about .op tr:nth-child(n)>th{width:205px;padding-right:12px;font-weight:600}.about .op tr:last-child>*{border-bottom:0}
 .about .sign{display:flex;justify-content:space-between;gap:var(--s4);margin:0;padding:12px var(--s5);border-top:1px solid var(--line);color:var(--soft);font-size:15px}
 @media(prefers-reduced-motion:reduce){.about[open] .ecg path{animation:none}.plus svg{transition:none}}
 @media(max-width:1240px){.extra{gap:4px}}
