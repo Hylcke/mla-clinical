@@ -350,8 +350,8 @@ function facts(d) {
 }
 /* one class: plain summary first, then the mechanism step by step; e = text from data/mech.js */
 function classBox(id, me, tag) {
-  const c = DG.classes[id], e = c.e, T_ = tag || 'h2', more = c.d.filter(x => x !== me), sub = (t, h) => `<dt>${t}</dt><dd>${h}</dd>`, L = e && e.x ? 'ul' : 'ol';
-  return `<section class="cls">${me ? `<${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>` : ''}${e ? `<p class="short">${esc(e.h)}</p>` : ''}<dl>${sub('Mechanism of action', e ? `${e.t ? `<p class="target"><b>Target:</b> ${esc(e.t)}</p>` : ''}<${L} class="steps">${e.p.map(x => `<li>${esc(x)}</li>`).join('')}</${L}>` : esc(c.m))}${sub('Side effects', esc(c.s + (e && e.a ? ', ' + e.a : '')) + (e && e.s.length ? `<ul class="why">${e.s.map(x => `<li><b>${esc(x[0])}</b>${esc(x[1] || '')}</li>`).join('')}</ul>` : ''))}${sub('Contraindications and cautions', esc(c.c))}${e && e.d ? sub(c.d.length > 1 ? 'Differences' : 'Compared with other drugs', esc(e.d)) : ''}${e && e.g ? sub('Good to know', esc(e.g)) : ''}${more.length ? sub(me ? 'Others in this group' : 'Drugs', more.map(dl_).join(', ')) : ''}</dl></section>`;
+  const c = DG.classes[id], e = c.e, T_ = tag || 'h2', more = c.d.filter(x => x !== me && !(e && e.v.some(y => y[2] === x))), sub = (t, h) => `<dt>${t}</dt><dd>${h}</dd>`, L = e && e.x ? 'ul' : 'ol';
+  return `<section class="cls">${me ? `<${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>` : ''}${e ? `<p class="short">${esc(e.h)}</p>` : ''}<dl>${sub('Mechanism of action', e ? `${e.t ? `<p class="target"><b>Target:</b> ${esc(e.t)}</p>` : ''}<${L} class="steps">${e.p.map(x => `<li>${esc(x)}</li>`).join('')}</${L}>` : esc(c.m))}${sub('Side effects', e ? `<ul class="se">${e.s.map(x => `<li>${esc(x[0])}${x[1] ? `<span>: ${esc(x[1])}</span>` : ''}</li>`).join('')}</ul>` : esc(c.s))}${sub('Contraindications and cautions', esc(c.c))}${e ? sub('How the drugs differ', `<table class="vs"><tbody>${e.v.map(x => `<tr><th scope="row">${x[2] && x[2] !== me ? `<a class="d" href="#/drug/${x[2]}">${esc(x[0])}</a>` : esc(x[0])}</th><td>${esc(x[1])}</td></tr>`).join('')}</tbody></table>`) : ''}${e && e.g ? sub('Good to know', esc(e.g)) : ''}${more.length ? sub(me ? 'Others in this group' : 'Drugs', more.map(dl_).join(', ')) : ''}</dl></section>`;
 }
 function usedIn(u) {
   if (!u || !u.length) return '';
@@ -389,7 +389,7 @@ document.addEventListener('click', e => {
   e.preventDefault(); const h = a.getAttribute('href'); openPanel(h.startsWith('#/class/') ? 'c.' + h.slice(8) : h.slice(7), a);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel && drop.hidden && !$('dialog[open]')) closePanel(1); });
-const mtext = c => c.m + (c.e ? ' ' + [c.e.h, ...c.e.p, ...c.e.s.flat()].join(' ') : '');
+const mtext = c => c.m + (c.e ? ' ' + [c.e.h, ...c.e.p, ...c.e.s.flat(), ...c.e.v.map(x => x[0] + ' ' + x[1])].join(' ') : '');
 function drugsPage(P) {
   return loadDrugs().then(() => {
     const D = Object.entries(DG.drugs).map(([k, d]) => { const cs = d.c.concat(d.o || []).map(c => DG.classes[c]); return { k, d, cn: (d.c.length ? d.c : d.o || []).map(c => DG.classes[c].n).join('; '), y: new Set([...cs.flatMap(c => c.y), ...(d.u || []).map(sysOf)]), f: ' ' + words([d.n, ...(d.r || []), ...d.c.map(c => { const x = DG.classes[c]; return x.n + ' ' + mtext(x) + ' ' + x.s + ' ' + x.c; })].join(' ')).join(' ') }; }).sort((a, b) => a.d.n.localeCompare(b.d.n));

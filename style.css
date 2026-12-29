@@ -299,6 +299,8 @@ tbody tr:nth-child(odd) td{background:var(--tint)}
 .cls dt{font-weight:600;margin-top:var(--s4);color:var(--navy)}.cls dl>dt:first-child{margin-top:0}.cls dd{margin:0;max-width:80ch}
 .short{background:#fff;border:1px solid var(--line);border-left:4px solid var(--navy);padding:var(--s3) var(--s4);margin:var(--s3) 0;font-size:1.06em;line-height:1.5;max-width:80ch}
 .steps{padding-left:1.6em}ol.steps{list-style:decimal}ul.steps{list-style:none;padding-left:0}.steps li{margin:0 0 var(--s2);padding-left:4px}ul.steps li{padding-left:0}.steps li::marker{font-weight:600;color:var(--navy)}
+.se{margin:0;padding:0;list-style:none;max-width:80ch}.se li{margin:0;padding:3px 0 3px 18px;text-indent:-18px;font-weight:500}.se span{color:var(--soft);font-weight:400}
+table.vs{border-collapse:collapse;width:100%;max-width:80ch;font-size:inherit;background:none;border:0}table.vs th,table.vs td,table.vs tr:nth-child(n) td{border:0;border-top:1px solid var(--line);padding:8px 0;text-align:left;vertical-align:top;font-weight:400;background:none;color:var(--ink);line-height:1.5}table.vs tr:first-child:nth-child(n)>*{border-top:0;padding-top:2px}table.vs th{width:32%;padding-right:var(--s4)!important;font-weight:600}
 .why li{padding:6px 0;border-top:1px solid var(--line)}.why li:first-child{border-top:0;padding-top:2px}.why b{display:block;font-weight:600;color:#7A3E00}
 .cls .chk{margin:var(--s4) 0 0;padding-top:var(--s2);border-top:1px solid var(--line);max-width:80ch}
 .also{margin:var(--s3) 0}
