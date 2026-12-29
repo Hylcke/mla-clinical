@@ -1,4 +1,4 @@
-/* Post-Take, revision material for the UK MLA. Plain JavaScript, no libraries. Data lives in data/*.js */
+/* Survivin, revision material for the UK MLA. Plain JavaScript, no libraries. Data lives in data/*.js */
 (function () {
 'use strict';
 const VER = (document.currentScript.src.match(/\?v=.*$/) || [''])[0]; // new version number = browsers fetch fresh files
@@ -267,10 +267,10 @@ function drawCard(id, P) {
 }
 
 /* ---------- pages ---------- */
-function paint(html, title, keep) { app.innerHTML = html; document.title = title ? title + ' | Post-Take' : 'Post-Take'; if (!keep) scrollTo(0, 0); pictures(); }
+function paint(html, title, keep) { app.innerHTML = html; document.title = title ? title + ' | Survivin' : 'Survivin'; if (!keep) scrollTo(0, 0); pictures(); }
 const sum = S => new Set(S.sections.flatMap(s => s.items.map(i => homeOf(i[1])))).size;
 function home() {
-  paint(`<div class="hero"><div><h1>Post-Take</h1><p class="tagl">Revision material for the UK MLA</p><div id="slot"></div></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}"><i class="no">${S.no}</i>${S.name}</a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
+  paint(`<div class="hero"><div><h1>Survivin</h1><p class="tagl">Revision material for the UK MLA</p><div id="slot"></div></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}"><i class="no">${S.no}</i>${S.name}</a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
 }
 /* start page: a real body; organs and names light up together */
 function cover() { // the colour buttons and the cross move from the top bar to this page
@@ -279,7 +279,7 @@ function cover() { // the colour buttons and the cross move from the top bar to 
     return `<svg class="fig fig-${k}" viewBox="0 0 ${f.w} ${f.h}" aria-hidden="true">${im(f.base, 'rest')}${Object.entries(f.lit).map(([s, o]) => im(o, 'lit', s)).join('')}${f.hit.map(([s, d]) => `<a href="#/${s}" data-s="${s}" tabindex="-1"><path d="${d}" fill-rule="evenodd"/></a>`).join('')}</svg>`; };
   const cap = s => `<a href="#/${s}" data-s="${s}" tabindex="-1">${SYS[s].name}</a>`;
   paint(`<main id="main" class="cover" tabindex="-1">
-    <div class="cv"><h1>Post-Take</h1><p class="tagl">Revision material for the UK MLA</p><a class="launch" href="#/systems">Open the reference</a>
+    <div class="cv"><h1>Survivin</h1><p class="tagl">Revision material for the UK MLA</p><a class="launch" href="#/systems">Open the reference</a>
       <nav aria-label="Open a system"><ul class="syslist">${IX.systems.map(S => `<li><a href="#/${S.id}" data-s="${S.id}" style="--c:#${S.color}"><i class="no">${S.no}</i>${S.name}</a></li>`).join('')}</ul></nav></div>
     <div class="whole">${fig('body')}</div>
     <div class="views">
