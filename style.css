@@ -453,3 +453,4 @@ body.home .top{grid-template-columns:auto 1fr auto}
 @media(prefers-reduced-motion:reduce){.about[open] .ecg path{animation:none}.plus svg{transition:none}}
 @media(max-width:1240px){.extra{gap:4px}}
 @media(max-width:960px){.top,body.home .top{grid-template-columns:1fr}.top .extra{justify-self:start}.about dl>div{grid-template-columns:1fr;gap:2px}}
+.about .disc{margin:0;padding:12px var(--s5);border-top:1px solid var(--line);color:var(--red)}
