@@ -433,8 +433,8 @@ dialog p{margin-top:var(--s2)}
 .top{grid-template-columns:auto minmax(240px,620px) 1fr auto}
 body.home .top{grid-template-columns:auto 1fr auto}
 /* about, written as a clerking */
-.about{width:min(620px,94vw);padding:0;overflow:auto;border:1px solid var(--line)}
-.about header{position:relative;background:var(--navy);color:#fff;padding:20px var(--s5) 14px}
+.about{width:min(740px,94vw);padding:0;overflow:auto;border:1px solid var(--line)}
+.about header{position:sticky;top:0;z-index:1;background:var(--navy);color:#fff;padding:20px var(--s5) 14px}
 .about header h2{font-size:26px}
 .about header p{margin:2px 0 0;color:#DCE4EA}
 .about header svg.ecg{display:block;width:100%;height:46px;margin-top:10px;fill:none;stroke:#90CAF9;stroke-width:2;stroke-linejoin:round}
@@ -446,6 +446,8 @@ body.home .top{grid-template-columns:auto 1fr auto}
 .about dl>div:last-child{border:0}
 .about dt{font-weight:600;color:var(--navyt)}
 .about dd{margin:0}.about dd a{color:var(--link2);text-underline-offset:3px}
+.about dd p{margin:0 0 6px}.about dd p:last-child{margin-bottom:0}.about dd b{font-weight:600}
+.about ol{list-style:decimal;padding-left:1.3em;margin:0}.about ol+p{margin-top:8px}.about li{margin-bottom:4px;padding-left:3px}
 .about .sign{display:flex;justify-content:space-between;gap:var(--s4);margin:0;padding:12px var(--s5);border-top:1px solid var(--line);color:var(--soft);font-size:15px}
 @media(prefers-reduced-motion:reduce){.about[open] .ecg path{animation:none}.plus svg{transition:none}}
 @media(max-width:1240px){.extra{gap:4px}}
