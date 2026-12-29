@@ -3,7 +3,7 @@
 'use strict';
 const VER = (document.currentScript.src.match(/\?v=.*$/) || [''])[0]; // new version number = browsers fetch fresh files
 const IX = window.MLA_INDEX, C = IX.cards, SYS = {}, DATA = {}, waiting = {};
-IX.systems.forEach(s => SYS[s.id] = s);
+IX.systems.forEach((s, i) => { s.no = i + 1; SYS[s.id] = s; });
 const T = {}; IX.tables.forEach(t => T[t[0]] = { n: t[0], title: t[1], sys: t[2], sec: t[3], card: t[4], fig: t[5] });
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const app = $('#app'), q = $('#q'), drop = $('#drop'), finder = $('#finder'), top_ = $('#top');
@@ -192,6 +192,45 @@ function body(d) {
   return (d.e ? `<p class="emer"><b>Emergency:</b> ${txt(d.e)}</p>` : '') + `<div class="quad">${d.b.map(bx).join('')}</div>` +
     `<section class="man"><h2>${d.mt === 'IN PRACTICE' ? 'In practice' : 'Management'}</h2>${d.m.map(m => (m[0] ? `<h3>${hl(m[0], HL)}</h3>` : '') + (m[1].length ? `<div>${m[1].map(x => `<p>${txt(x)}</p>`).join('')}</div>` : '')).join('')}</section>` + (d.t || []).map(table).join('');
 }
+/* topics that are not diseases: step guides, guides and booklets (data/layouts.js). Every line comes from the card data. */
+const LAY = window.MLA_LAYOUTS || {};
+const lineOf = (x, id) => { if (typeof x === 'string') return x; const [, t, i, j] = /^([bm])(\d+)\.(\d+)$/.exec(x[0]), c = DATA[sysOf(id)].cards[x[1] || id]; return c[t][+i][1][+j]; };
+function lines(L, id) {
+  const T = L.map(x => lineOf(x, id)), term = /^((?:\{\{[^{}]*\}\}|[^:.;{}]){2,90}): (.+)$/, k = T.filter(s => { const m = term.exec(s); return m && plain(m[1]).length < 44; }).length, terms_ = k > 1 && k >= T.length * .6;
+  return T.map(s => {
+    if (/^1\. .+\s2\. /.test(s)) return `<ol>${s.split(/(?:^|\s)\d\. /).filter(Boolean).map(x => `<li>${txt(x)}</li>`).join('')}</ol>`;
+    const m = terms_ && term.exec(s); return m && plain(m[1]).length < 44 ? `<p><b>${txt(m[1])}:</b> ${txt(m[2])}</p>` : `<p>${txt(s)}</p>`;
+  }).join('');
+}
+const TWO = `<div class="two2"><table><thead><tr><td></td><th scope="col">Disease</th><th scope="col">No disease</th></tr></thead><tbody><tr><th scope="row">Test positive</th><td class="ok">TP, true positive</td><td>FP, false positive</td></tr><tr><th scope="row">Test negative</th><td>FN, false negative</td><td class="ok">TN, true negative</td></tr></tbody></table></div>`;
+function part(o, id) {
+  const D = DATA[sysOf(id)];
+  if (o.x) return TWO;
+  if (o.sec) return table(Object.values(D.secTables).flat().find(t => t.n === o.sec));
+  if ('t' in o) return table(D.cards[o.c || id].t[o.t]);
+  if (o.n) return `<section class="stp"><span class="mk">${o.n}</span><div><h2>${hl(o.h, HL)}${o.s ? `<small>${esc(o.s)}</small>` : ''}</h2><div class="ld${o.a && o.l ? ' both' : ''}">${o.a ? `<div class="lk"><h3>${(LAY[id].lb || ['Look for'])[0]}</h3>${lines(o.a, id)}</div>` : ''}${o.l ? `<div class="dn"><h3>${(LAY[id].lb || ['', 'Do'])[1]}</h3>${lines(o.l, id)}</div>` : ''}</div></div></section>`;
+  return `<section class="gd${o.p ? ' prl' : ''}"><h2>${hl(o.h, HL)}</h2><div>${lines(o.l || [], id)}${o.q ? `<dl class="ask">${o.q.map(([a, w]) => `<div><dt>${txt(a)}</dt><dd>${txt(w)}</dd></div>`).join('')}</dl>` : ''}</div></section>`;
+}
+function layout(d, id) {
+  const Y = LAY[id], em = d.e ? `<p class="emer"><b>Emergency:</b> ${txt(d.e)}</p>` : '';
+  if (Y.k !== 'book') return em + `<div class="guide g-${Y.k}">${Y.s.map(o => part(o, id)).join('')}</div>`;
+  const P = []; Y.s.forEach(o => o.pg ? P.push([o.pg, []]) : P[P.length - 1][1].push(o));
+  return em + `<div class="bk"><button type="button" class="bkcover" data-page="0"><b>${esc(C[id].n)}</b><span>Booklet, ${P.length} pages</span><i>Open the booklet</i></button><ol class="bklist">${P.map((p, i) => `<li><button type="button" data-page="${i}">${esc(p[0])}</button></li>`).join('')}</ol></div>
+    <dialog class="booklet" id="booklet" aria-label="${esc(C[id].n)}"><header><h2>${esc(C[id].n)}</h2><div><button type="button" data-turn="-1">Previous page</button><span id="pgno" role="status"></span><button type="button" data-turn="1">Next page</button><button type="button" data-shut>Close</button></div></header>
+      <nav aria-label="Pages"><ol>${P.map((p, i) => `<li><button type="button" data-page="${i}">${esc(p[0])}</button></li>`).join('')}</ol></nav>
+      <div class="sheets" tabindex="0">${P.map((p, i) => `<article class="sheet guide" data-sheet="${i}"><h1><span>${i + 1}</span>${esc(p[0])}</h1>${p[1].map(o => part(o, id)).join('')}</article>`).join('')}</div></dialog>`;
+}
+/* the booklet: scroll through the pages, or jump with the list, the buttons or the arrow keys */
+function wireBook() {
+  const B = $('#booklet'); if (!B) return; const S = $('.sheets', B), sh = $$('.sheet', B); let now = -1;
+  const mark = () => { const y = S.scrollTop + 120; let k = 0; sh.forEach((e, i) => { if (e.offsetTop <= y) k = i; }); if (S.scrollTop + S.clientHeight > S.scrollHeight - 4) k = sh.length - 1; if (k === now) return; now = k; $('#pgno').textContent = `${k + 1} of ${sh.length}`; $$('nav button', B).forEach((b, i) => i === k ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')); $$('[data-turn]', B).forEach(b => b.disabled = +b.dataset.turn < 0 ? !k : k === sh.length - 1); };
+  const go = i => { i = Math.max(0, Math.min(sh.length - 1, i)); S.scrollTop = sh[i].offsetTop - 24; mark(); };
+  S.addEventListener('scroll', mark, { passive: true });
+  B.addEventListener('keydown', e => { if (e.key === 'ArrowRight') go(now + 1); else if (e.key === 'ArrowLeft') go(now - 1); });
+  B.addEventListener('cancel', e => { if (panel) { e.preventDefault(); closePanel(1); } });
+  B.addEventListener('close', () => { closePanel(); document.body.classList.remove('reading'); });
+  $('.card').addEventListener('click', e => { const p = e.target.closest('[data-page]'), t = e.target.closest('[data-turn]'); if (p) { if (!B.open) { B.showModal(); document.body.classList.add('reading'); now = -1; } go(+p.dataset.page); S.focus({ preventScroll: true }); } else if (t) go(now + +t.dataset.turn); else if (e.target.closest('[data-shut]') || e.target === B) B.close(); });
+}
 const li = (id, sub) => `<li><a style="${col(id)}" href="${href(id)}">${esc(C[id].n)}<small>${sub || SYS[sysOf(id)].name}</small></a></li>`;
 function long(list, n) { return `<ul>${list.slice(0, n).join('')}</ul>` + (list.length > n ? `<ul hidden>${list.slice(n).join('')}</ul><button class="more" type="button" data-more>Show ${list.length - n} more</button>` : ''); }
 const items = (sys, sec) => SYS[sys].sections.find(s => s.id === sec).items;
@@ -202,7 +241,7 @@ function drawCard(id, P) {
     const d = D.cards[id], vs = d.v || []; await Promise.all(vs.map(v => load(sysOf(v))));
     const vid = vs.find(v => sysOf(v) === P.v) || id, vd = DATA[sysOf(vid)].cards[vid];
     HL = P.q ? rx(terms(P.q)) : null;
-    const side = `<nav class="side" aria-label="${S.name}"><a href="#/${sys}">${S.name}</a>${S.sections.map(s => `<details${s === sec ? ' open' : ''}><summary>${esc(s.name)}</summary><ul>${s.items.map(([n, i]) => `<li><a href="${href(i)}"${i === id ? ' aria-current="page"' : ''}>${esc(n)}${sysOf(homeOf(i)) !== sys ? `<small>in ${SYS[sysOf(homeOf(i))].name}</small>` : ''}</a></li>`).join('')}</ul></details>`).join('')}</nav>`;
+    const side = `<nav class="side" aria-label="${S.name}"><a href="#/${sys}"><i class="no">${S.no}</i>${S.name}</a>${S.sections.map(s => `<details${s === sec ? ' open' : ''}><summary>${esc(s.name)}</summary><ul>${s.items.map(([n, i]) => `<li><a href="${href(i)}"${i === id ? ' aria-current="page"' : ''}>${esc(n)}${sysOf(homeOf(i)) !== sys ? `<small>in ${SYS[sysOf(homeOf(i))].name}</small>` : ''}</a></li>`).join('')}</ul></details>`).join('')}</nav>`;
     const base = c.n.split(':')[0], sib = d.g && d.g.length > 1 ? `<div class="types" aria-label="Types of ${esc(base)}">${d.g.map(i => `<a href="#/${i}"${i === id ? ' aria-current="page"' : ''}>${esc(C[i].n.slice(base.length + 1).trim())}</a>`).join('')}</div>` : '';
     const vers = vs.length ? `<div class="vers">${[id, ...vs].map(v => `<a href="#/${id}${v === id ? '' : '?v=' + sysOf(v)}" style="${col(v)}"${v === vid ? ' aria-current="page"' : ''}>${v === id ? 'Full card: ' + S.name : SYS[sysOf(v)].name + ' notes'}</a>`).join('')}</div>` : '';
     const twin = (d.w || []).map(([i, l]) => `<p class="twin">${l}: <a href="${href(i)}">${esc(C[i].n)}</a> in ${SYS[sysOf(i)].name}</p>`).join('');
@@ -214,8 +253,8 @@ function drawCard(id, P) {
       c.l ? `<section><h2>Also listed in</h2><ul>${c.l.map(s => `<li><a style="--c:#${SYS[s].color}" href="#/${s}">${SYS[s].name}</a></li>`).join('')}</ul></section>` : '',
       d.c && d.c.filter(n => T[n].title).length ? `<section><h2>Compared in</h2>${long(d.c.filter(n => T[n].title).map(n => `<li><a style="--c:#${SYS[T[n].sys].color}" href="${tHref(n)}">${esc(T[n].title)}<small>${SYS[T[n].sys].name}</small></a></li>`), 5)}</section>` : '',
       from.length ? `<section><h2>Mentioned in</h2>${long(from.map(i => li(i)), 6)}</section>` : ''].join('');
-    paint(`<div class="shell" style="--c:#${S.color}">${side}<main id="main" class="card" tabindex="-1"><p class="crumb"><a href="#/${sys}">${S.name}</a> / <a href="#/${sys}?s=${sec.id}">${esc(sec.name)}</a></p><h1>${esc(c.n)}</h1>${sib}${twin}${vers}${vid !== id && C[vid].n !== c.n ? `<h2 class="vname">${esc(C[vid].n)}</h2>` : ''}<div>${body(vd)}</div><nav class="step" aria-label="Next and previous">${step(flat[k - 1], 'Previous')}${step(flat[k + 1], 'Next')}</nav></main><aside class="rail" aria-label="Links from this card">${rail}</aside></div>`, c.n);
-    const cur = $('.side [aria-current]'), sd = $('.side'); if (cur) sd.scrollTop = cur.offsetTop - 160;
+    paint(`<div class="shell" style="--c:#${S.color}">${side}<main id="main" class="card" tabindex="-1"><p class="crumb"><a href="#/${sys}">${S.name}</a> / <a href="#/${sys}?s=${sec.id}">${esc(sec.name)}</a></p><h1>${esc(c.n)}</h1>${sib}${twin}${vers}${vid !== id && C[vid].n !== c.n ? `<h2 class="vname">${esc(C[vid].n)}</h2>` : ''}<div>${LAY[vid] ? layout(vd, vid) : body(vd)}</div><nav class="step" aria-label="Next and previous">${step(flat[k - 1], 'Previous')}${step(flat[k + 1], 'Next')}</nav></main><aside class="rail" aria-label="Links from this card">${rail}</aside></div>`, c.n);
+    wireBook(); const cur = $('.side [aria-current]'), sd = $('.side'); if (cur) sd.scrollTop = cur.offsetTop - 160;
     if (P.t && $('#t' + P.t)) $('#t' + P.t).scrollIntoView();
     else if (HL) { const m = $('.card mark'); if (m && m.getBoundingClientRect().bottom > innerHeight) m.scrollIntoView({ block: 'center' }); }
     HL = null;
@@ -226,7 +265,7 @@ function drawCard(id, P) {
 function paint(html, title, keep) { app.innerHTML = html; document.title = title ? title + ' | MLA Clinical Reference' : 'MLA Clinical Reference'; if (!keep) scrollTo(0, 0); pictures(); }
 const sum = S => new Set(S.sections.flatMap(s => s.items.map(i => homeOf(i[1])))).size;
 function home() {
-  paint(`<div class="hero"><div><h1>MLA High-Yield Clinical Reference</h1><div id="slot"></div><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems. Press <kbd>/</kbd> on any page to search.</p></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}">${S.name}<span>${sum(S)} conditions</span></a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
+  paint(`<div class="hero"><div><h1>MLA High-Yield Clinical Reference</h1><div id="slot"></div></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}"><i class="no">${S.no}</i>${S.name}</a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
 }
 /* start page: a real body; organs and names light up together */
 function cover() {
@@ -235,8 +274,8 @@ function cover() {
     return `<svg class="fig fig-${k}" viewBox="0 0 ${f.w} ${f.h}" aria-hidden="true">${im(f.base, 'rest')}${Object.entries(f.lit).map(([s, o]) => im(o, 'lit', s)).join('')}${f.hit.map(([s, d]) => `<a href="#/${s}" data-s="${s}" tabindex="-1"><path d="${d}" fill-rule="evenodd"/></a>`).join('')}</svg>`; };
   const cap = s => `<a href="#/${s}" data-s="${s}" tabindex="-1">${SYS[s].name}</a>`;
   paint(`<main id="main" class="cover" tabindex="-1">
-    <div class="cv"><h1>MLA High-Yield Clinical Reference</h1><p>${NAMES.length.toLocaleString('en-GB')} conditions in ${IX.systems.length} systems. Choose a system on the body or by name.</p><a class="launch" href="#/systems">Open the reference</a>
-      <nav aria-label="Open a system"><ul class="syslist">${IX.systems.map(S => `<li><a href="#/${S.id}" data-s="${S.id}" style="--c:#${S.color}">${S.name}<i>${sum(S)}</i></a></li>`).join('')}</ul></nav></div>
+    <div class="cv"><h1>MLA High-Yield Clinical Reference</h1><a class="launch" href="#/systems">Open the reference</a>
+      <nav aria-label="Open a system"><ul class="syslist">${IX.systems.map(S => `<li><a href="#/${S.id}" data-s="${S.id}" style="--c:#${S.color}"><i class="no">${S.no}</i>${S.name}</a></li>`).join('')}</ul></nav></div>
     <div class="whole">${fig('body')}</div>
     <div class="views">
       <figure class="v1">${fig('head')}<figcaption>Head and neck</figcaption></figure>
@@ -248,7 +287,7 @@ function cover() {
     <div class="flag" id="flag" hidden></div>
     <p class="credit">Anatomy from BodyParts3D, © The Database Center for Life Science (CC BY-SA 2.1 Japan), the HuBMAP reference library (CC BY 4.0) and MakeHuman (CC0).</p></main>`);
   const m = $('#main'), flag = $('#flag'); let now = '';
-  const light = s => { if (s === now) return; now = s; m.classList.toggle('on', !!s); $$('[data-s]', m).forEach(e => e.classList.toggle('is', e.dataset.s === s)); if (s) { flag.style.setProperty('--c', '#' + SYS[s].color); flag.innerHTML = `${SYS[s].name}<i>${sum(SYS[s])} conditions</i>`; } };
+  const light = s => { if (s === now) return; now = s; m.classList.toggle('on', !!s); $$('[data-s]', m).forEach(e => e.classList.toggle('is', e.dataset.s === s)); if (s) { flag.style.setProperty('--c', '#' + SYS[s].color); flag.innerHTML = `<b class="no">${SYS[s].no}</b>${SYS[s].name}`; } };
   m.addEventListener('pointermove', e => { const a = e.target.closest('[data-s]'), g = a && a.closest('svg'); light(a ? a.dataset.s : ''); flag.hidden = !g;
     if (g) { const r = g.getBoundingClientRect(), w = flag.offsetWidth, big = g.closest('.whole'); // beside the body, or over the caption of a small view
       flag.style.transform = big ? `translate(${Math.min(r.right + 6, innerWidth - w - 8)}px,${Math.min(Math.max(e.clientY - 26, 8), innerHeight - 64)}px)` : `translate(${Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8))}px,${Math.min(r.bottom + 2, innerHeight - 60)}px)`; } });
@@ -265,7 +304,7 @@ function systemPage(sys, tab, P) {
     else if (tab === 'drugs') h = D.drugs.map(t => `<div class="tb"><h2>${esc(S.name)}${D.drugs.length > 1 ? ', part ' + t.part : ''}</h2><div class="scroll"><table><thead><tr>${t.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
     else if (tab === 'tables') h = `<div class="list">${IX.tables.filter(t => t[2] === sys && t[1]).map(t => `<a class="row" href="${tHref(t[0])}"><b>${esc(t[1])}</b><span>${t[5] ? 'Pictures' : 'Table'}</span><span>${t[4] ? esc(C[t[4]].n) : esc(S.sections.find(x => x.id === t[3]).name)}</span></a>`).join('')}</div>`;
     else h = `<div class="src">${D.sources.map(([p, t]) => `<p>${D.sources.length > 1 ? `<b>Part ${p}.</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
-    paint(`<div style="--c:#${S.color}"><div class="band"><div><h1>${S.name}</h1><p>${sum(S)} conditions in ${S.sections.length} sections</p><nav class="tabs" aria-label="${S.name} views">${tabs.map(([k, l]) => `<a href="#/${sys}${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div></div><main id="main" class="wrap" tabindex="-1">${h}</main></div>`, S.name);
+    paint(`<div style="--c:#${S.color}"><div class="band"><div><h1><i class="no">${S.no}</i>${S.name}</h1><p>${sum(S)} conditions in ${S.sections.length} sections</p><nav class="tabs" aria-label="${S.name} views">${tabs.map(([k, l]) => `<a href="#/${sys}${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div></div><main id="main" class="wrap" tabindex="-1">${h}</main></div>`, S.name);
     if (!tab) {
       const go = () => { const f = terms($('#f').value), e = $('#fe').checked; let n = 0; $$('.sec').forEach(s => { let m = 0; $$('.names li', s).forEach(l => { const c = C[l.dataset.id], ok = (!e || l.hasAttribute('data-e')) && f.every(t => (' ' + l.dataset.k + ' ' + fold((c.a || []).join(' '))).includes(' ' + t)); l.hidden = !ok; m += ok; }); s.hidden = !m; n += m; }); $('#n').textContent = n + (n === 1 ? ' condition' : ' conditions'); };
       $('#f').oninput = go; $('#fe').onchange = go; go();
@@ -274,7 +313,7 @@ function systemPage(sys, tab, P) {
     if (tab === 'quick') { const go = () => { const f = terms($('#f').value); let n = 0; $$('tr[data-k]').forEach(r => { const ok = f.every(t => r.dataset.k.includes(t)); r.hidden = !ok; n += ok; }); $$('.grp').forEach(g => { let e = g.nextElementSibling, v = false; while (e && !e.classList.contains('grp')) { v = v || !e.hidden; e = e.nextElementSibling; } g.hidden = !v; }); $('#n').textContent = n + ' conditions'; }; $('#f').oninput = go; go(); }
   });
 }
-const sysSel = v => `<div class="field"><label for="fs">System</label><select id="fs"><option value="">All systems</option>${IX.systems.map(s => `<option value="${s.id}"${s.id === v ? ' selected' : ''}>${s.name}</option>`).join('')}</select></div>`;
+const sysSel = v => `<div class="field"><label for="fs">System</label><select id="fs"><option value="">All systems</option>${IX.systems.map(s => `<option value="${s.id}"${s.id === v ? ' selected' : ''}>${s.no}. ${s.name}</option>`).join('')}</select></div>`;
 const none = `<div class="empty"><h2>Nothing matches these filters</h2><p>Clear the text or untick a filter to see more.</p></div>`;
 function conditions(P) {
   const all = Object.keys(C).filter(i => !C[i].h).sort((a, b) => fold(C[a].n).localeCompare(fold(C[b].n)));
@@ -336,7 +375,7 @@ function closePanel(focus) { if (!panel) return; panel.remove(); panel = null; i
 function openPanel(k, from) {
   return loadDrugs().then(() => {
     const b = drugBody(k, 1); if (!b) return; if (from && !from.closest('.panel')) back = from;
-    if (!panel) { panel = document.createElement('aside'); panel.className = 'panel'; panel.setAttribute('role', 'dialog'); document.body.append(panel); }
+    if (!panel) { panel = document.createElement('aside'); panel.className = 'panel'; panel.setAttribute('role', 'dialog'); ($('dialog.booklet[open]') || document.body).append(panel); }
     panel.setAttribute('aria-label', b.n);
     const u = (b.u || []).filter(i => !location.hash.startsWith('#/' + i));
     panel.innerHTML = `<header><h2>${esc(b.n)}</h2><button type="button" class="px">Close</button></header><div class="pb">${b.h}<p><a class="full" href="${dHref(k)}">Open the full page</a></p>${u.length ? `<h3 class="h">Also named in</h3><ul class="plist">${u.slice(0, 12).map(i => `<li><a style="${col(i)}" href="${href(i)}">${esc(C[i].n)}</a></li>`).join('')}</ul>${u.length > 12 ? `<p class="from">${u.length - 12} more on the full page.</p>` : ''}` : ''}</div>`;
@@ -369,7 +408,7 @@ function drugsPage(P) {
       $('.dopt').hidden = v !== 'drugs';
       const cell = (o, i) => !facts(o.d) ? '<span></span>' : `<span${has(o.d, i) ? '' : ' class="nyet"'}>${hl(none_(o.d.r[i]), x)}</span>`;
       const R = v === 'drugs' ? a.map(o => `<a class="drow" href="#/drug/${o.k}"><b>${hl(o.d.n, x)}</b><span>${hl(o.cn, x)}</span>${cell(o, 0)}${cell(o, 1)}${cell(o, 2)}</a>`) : b.map(o => `<a class="drow k" href="#/class/${o.k}"><b>${hl(o.c.n, x)}</b><span>${hl(o.c.e ? o.c.e.h : o.c.m, x)}</span><span>${hl(o.c.s, x)}</span><span>${o.c.d.map(d => hl(DG.drugs[d].n, x)).join(', ')}</span></a>`);
-      const hd = v === 'drugs' ? ['Drug', 'Class', 'Monitoring', 'Renal impairment', 'Hepatic impairment'] : ['Class', 'How it works', 'Side effects', 'Drugs'];
+      const hd = v === 'drugs' ? ['Drug', 'Class', 'Monitoring', 'Renal impairment', 'Hepatic impairment'] : ['Class', 'Mechanism of action', 'Side effects', 'Drugs'];
       $('#out').innerHTML = R.length ? `<div class="list"><div class="drow head${v === 'drugs' ? '' : ' k'}" aria-hidden="true">${hd.map(h => `<span>${h}</span>`).join('')}</div>${R.join('')}</div>` : none;
       $('#n').textContent = R.length + (v === 'drugs' ? ' drugs' : ' classes');
     };
@@ -404,7 +443,7 @@ function searchPage(P) {
 /* ---------- router ---------- */
 function route() {
   const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
-  const isCover = !a || a === 'cover', isHome = a === 'systems'; closePanel();
+  const isCover = !a || a === 'cover', isHome = a === 'systems'; closePanel(); document.body.classList.remove('reading');
   document.body.classList.toggle('covered', isCover); if (isCover) { document.body.classList.remove('home'); if (finder.parentNode !== top_) top_.insertBefore(finder, $('.nav')); closeDrop(); return cover(); } document.body.classList.toggle('home', isHome); closeDrop();
   if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
   if (a !== 'search' && !P.q) { q.value = ''; $('#clear').hidden = true; $('#hint').hidden = false; }
