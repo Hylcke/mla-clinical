@@ -1,6 +1,6 @@
-# MLA Clinical Reference
+# Post-Take
 
-Revision reference for the UK MLA, built from the MLA High-Yield Clinical Reference documents.
+Revision material for the UK MLA.
 
 - Open `index.html` by double-clicking it, or publish this folder with GitHub Pages.
 - Press `/` or Ctrl+K to search.

@@ -1,4 +1,4 @@
-/* MLA Clinical Reference. Plain JavaScript, no libraries. Data lives in data/*.js */
+/* Post-Take, revision material for the UK MLA. Plain JavaScript, no libraries. Data lives in data/*.js */
 (function () {
 'use strict';
 const VER = (document.currentScript.src.match(/\?v=.*$/) || [''])[0]; // new version number = browsers fetch fresh files
@@ -7,6 +7,7 @@ IX.systems.forEach((s, i) => { s.no = i + 1; SYS[s.id] = s; });
 const T = {}; IX.tables.forEach(t => T[t[0]] = { n: t[0], title: t[1], sys: t[2], sec: t[3], card: t[4], fig: t[5] });
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const app = $('#app'), q = $('#q'), drop = $('#drop'), finder = $('#finder'), top_ = $('#top');
+const extra = $('#extra');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sysOf = id => id.split('/')[0], homeOf = id => (C[id] && C[id].h) || id;
 const col = id => `--c:#${SYS[sysOf(id)].color}`;
@@ -266,19 +267,19 @@ function drawCard(id, P) {
 }
 
 /* ---------- pages ---------- */
-function paint(html, title, keep) { app.innerHTML = html; document.title = title ? title + ' | MLA Clinical Reference' : 'MLA Clinical Reference'; if (!keep) scrollTo(0, 0); pictures(); }
+function paint(html, title, keep) { app.innerHTML = html; document.title = title ? title + ' | Post-Take' : 'Post-Take'; if (!keep) scrollTo(0, 0); pictures(); }
 const sum = S => new Set(S.sections.flatMap(s => s.items.map(i => homeOf(i[1])))).size;
 function home() {
-  paint(`<div class="hero"><div><h1>MLA High-Yield Clinical Reference</h1><div id="slot"></div></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}"><i class="no">${S.no}</i>${S.name}</a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
+  paint(`<div class="hero"><div><h1>Post-Take</h1><p class="tagl">Revision material for the UK MLA</p><div id="slot"></div></div></div><main id="main" class="dividers" tabindex="-1">${IX.systems.map(S => `<section class="div" style="--c:#${S.color}"><h2><a href="#/${S.id}"><i class="no">${S.no}</i>${S.name}</a></h2><ul>${S.sections.map(s => `<li><a href="#/${S.id}?s=${s.id}">${esc(s.name)}</a></li>`).join('')}</ul></section>`).join('')}</main>`);
 }
 /* start page: a real body; organs and names light up together */
-function cover() {
+function cover() { // the colour buttons and the cross move from the top bar to this page
   const B = window.MLA_BODY;
   const fig = k => { const f = B[k], im = (o, c, s) => `<image class="${c}"${s ? ` data-s="${s}"` : ''} href="body/${o.src}${VER}" x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}"/>`;
     return `<svg class="fig fig-${k}" viewBox="0 0 ${f.w} ${f.h}" aria-hidden="true">${im(f.base, 'rest')}${Object.entries(f.lit).map(([s, o]) => im(o, 'lit', s)).join('')}${f.hit.map(([s, d]) => `<a href="#/${s}" data-s="${s}" tabindex="-1"><path d="${d}" fill-rule="evenodd"/></a>`).join('')}</svg>`; };
   const cap = s => `<a href="#/${s}" data-s="${s}" tabindex="-1">${SYS[s].name}</a>`;
   paint(`<main id="main" class="cover" tabindex="-1">
-    <div class="cv"><h1>MLA High-Yield Clinical Reference</h1><a class="launch" href="#/systems">Open the reference</a>
+    <div class="cv"><h1>Post-Take</h1><p class="tagl">Revision material for the UK MLA</p><a class="launch" href="#/systems">Open the reference</a>
       <nav aria-label="Open a system"><ul class="syslist">${IX.systems.map(S => `<li><a href="#/${S.id}" data-s="${S.id}" style="--c:#${S.color}"><i class="no">${S.no}</i>${S.name}</a></li>`).join('')}</ul></nav></div>
     <div class="whole">${fig('body')}</div>
     <div class="views">
@@ -290,7 +291,7 @@ function cover() {
     </div>
     <div class="flag" id="flag" hidden></div>
     <p class="credit">Anatomy from BodyParts3D, © The Database Center for Life Science (CC BY-SA 2.1 Japan), the HuBMAP reference library (CC BY 4.0) and MakeHuman (CC0).</p></main>`);
-  const m = $('#main'), flag = $('#flag'); let now = '';
+  const m = $('#main'), flag = $('#flag'); let now = ''; m.append(extra);
   const light = s => { if (s === now) return; now = s; m.classList.toggle('on', !!s); $$('[data-s]', m).forEach(e => e.classList.toggle('is', e.dataset.s === s)); if (s) { flag.style.setProperty('--c', '#' + SYS[s].color); flag.innerHTML = `<b class="no">${SYS[s].no}</b>${SYS[s].name}`; } };
   m.addEventListener('pointermove', e => { const a = e.target.closest('[data-s]'), g = a && a.closest('svg'); light(a ? a.dataset.s : ''); flag.hidden = !g;
     if (g) { const r = g.getBoundingClientRect(), w = flag.offsetWidth, big = g.closest('.whole'); // beside the body, or over the caption of a small view
@@ -304,7 +305,7 @@ function systemPage(sys, tab, P) {
   return load(sys).then(D => {
     let h = '';
     if (!tab) h = `<div class="tools"><div class="field"><label for="f">Filter ${S.name}</label><input id="f" type="text" autocomplete="off"></div><label class="check"><input type="checkbox" id="fe"> Emergencies only</label><span class="count" id="n" role="status"></span></div>` + S.sections.map(s => { const st = (D.secTables[s.id] || []).filter(t => !t.ptr); return `<section class="sec" id="s-${s.id}"><h2>${esc(s.name)}<span>${s.items.length}</span></h2><ul class="names">${s.items.map(([n, i]) => `<li data-k="${esc(fold(n))}" data-id="${i}"${C[i].e ? ' data-e' : ''}><a href="${href(i)}"><span>${esc(n)}</span>${C[i].e ? '<span class="em">Emergency</span>' : ''}${sysOf(homeOf(i)) !== sys ? `<span class="home-in">Full card in ${SYS[sysOf(homeOf(i))].name}</span>` : ''}</a></li>`).join('')}</ul>${st.map(t => `<details class="sectab"${P.t == t.n ? ' open' : ''}><summary>${esc(t.title || 'Table')}</summary>${table({ ...t, title: '' })}</details>`).join('')}</section>`; }).join('');
-    else if (tab === 'quick') h = `<div class="tools"><div class="field"><label for="f">Filter this table</label><input id="f" type="text" autocomplete="off"></div><span class="count" id="n" role="status"></span></div><div class="scroll qr"><table><thead><tr><th scope="col">Condition</th><th scope="col">Presentation</th><th scope="col">Key investigation</th><th scope="col">First-line management</th></tr></thead><tbody>${D.quick.map(([r, i]) => r.length < 2 ? `<tr class="grp"><td colspan="4">${esc(r[0])}</td></tr>` : `<tr data-k="${esc(fold(r.join(' ')))}">${r.map((x, j) => `<td>${j === 0 && i ? `<a href="${href(i)}">${esc(x)}</a>` : esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    else if (tab === 'quick') h = `<div class="tools"><div class="field"><label for="f">Filter this table</label><input id="f" type="text" autocomplete="off"></div><span class="count" id="n" role="status"></span></div><div class="scroll qr"><table><thead><tr><th scope="col">Condition</th><th scope="col">Presentation</th><th scope="col">Main investigation</th><th scope="col">First-line management</th></tr></thead><tbody>${D.quick.map(([r, i]) => r.length < 2 ? `<tr class="grp"><td colspan="4">${esc(r[0])}</td></tr>` : `<tr data-k="${esc(fold(r.join(' ')))}">${r.map((x, j) => `<td>${j === 0 && i ? `<a href="${href(i)}">${esc(x)}</a>` : esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     else if (tab === 'drugs') h = D.drugs.map(t => `<div class="tb"><h2>${esc(S.name)}${D.drugs.length > 1 ? ', part ' + t.part : ''}</h2><div class="scroll"><table><thead><tr>${t.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
     else if (tab === 'tables') h = `<div class="list">${IX.tables.filter(t => t[2] === sys && t[1]).map(t => `<a class="row" href="${tHref(t[0])}"><b>${esc(t[1])}</b><span>${t[5] ? 'Pictures' : 'Table'}</span><span>${t[4] ? esc(C[t[4]].n) : esc(S.sections.find(x => x.id === t[3]).name)}</span></a>`).join('')}</div>`;
     else h = `<div class="src">${D.sources.map(([p, t]) => `<p>${D.sources.length > 1 ? `<b>Part ${p}.</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
@@ -447,7 +448,7 @@ function searchPage(P) {
 /* ---------- router ---------- */
 function route() {
   const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
-  const isCover = !a || a === 'cover', isHome = a === 'systems'; closePanel(); document.body.classList.remove('reading');
+  const isCover = !a || a === 'cover', isHome = a === 'systems'; closePanel(); top_.append(extra); document.body.classList.remove('reading');
   document.body.classList.toggle('covered', isCover); if (isCover) { document.body.classList.remove('home'); if (finder.parentNode !== top_) top_.insertBefore(finder, $('.nav')); closeDrop(); return cover(); } document.body.classList.toggle('home', isHome); closeDrop();
   if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
   if (a !== 'search' && !P.q) { q.value = ''; $('#clear').hidden = true; $('#hint').hidden = false; }
@@ -471,6 +472,11 @@ app.addEventListener('click', e => {
   const m = e.target.closest('[data-more]'); if (m) { m.previousElementSibling.hidden = false; m.remove(); }
   const z = e.target.closest('[data-zoom]'); if (z) { const d = $('#zoom'); $('img', d).src = $('img', z).src; $('img', d).alt = $('img', z).alt; $('p', d).textContent = $('img', z).alt; d.showModal(); }
 });
+/* light, dark or black; kept in this browser */
+const setMode = m => { const h = document.documentElement; if (m === 'light') delete h.dataset.theme; else h.dataset.theme = m; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m)); };
+setMode(document.documentElement.dataset.theme || 'light');
+extra.onclick = e => { const b = e.target.closest('[data-mode]'); if (!b) return; setMode(b.dataset.mode); try { localStorage.setItem('theme', b.dataset.mode); } catch (x) {} };
+$('#plus').onclick = () => $('#about').showModal(); $('#aboutx').onclick = () => $('#about').close(); $('#about').onclick = e => { if (e.target.id === 'about') e.target.close(); };
 $('#zoomx').onclick = () => $('#zoom').close(); $('#zoom').onclick = e => { if (e.target.id === 'zoom') e.target.close(); };
 addEventListener('hashchange', route); route();
 (window.requestIdleCallback || setTimeout)(() => loadAll().catch(() => {}), { timeout: 2500 });
