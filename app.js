@@ -309,7 +309,7 @@ function facts(d) {
   const L = ['Monitoring', 'Renal impairment', 'Hepatic impairment'];
   if (d.x) return `<p class="nyet">The BNF page for this specialist drug has no monitoring, renal or hepatic section. Follow the local chemotherapy protocol.</p>`;
   if (!d.r) return `<p class="nyet">Monitoring, renal and hepatic advice: not checked yet.</p>`;
-  return `<div class="facts">${L.map((l, i) => `<section class="f${i}"><h3>${l}</h3><p>${esc(d.r[i])}</p></section>`).join('')}</div><p class="from">${d.l ? 'Shortened from the UK product licence (emc), because the BNF gives no such advice for this drug.' : 'Shortened from the BNF.'} Checked December 2026. eGFR in mL/minute/1.73 m².</p>`;
+  return `<div class="facts">${L.map((l, i) => `<section class="f${i}"><h3>${l}</h3><p>${esc(d.r[i])}</p></section>`).join('')}</div><p class="from">${d.l ? 'Shortened from the UK product licence (emc).' : 'Shortened from the BNF.'} Checked December 2026. eGFR in mL/minute/1.73 m².</p>`;
 }
 /* one class: plain summary first, then the mechanism step by step; e = text from data/mech.js */
 function classBox(id, me, tag) {
