@@ -85,13 +85,13 @@ function nearNames(s) {
 }
 /* text inside cards: one entry per line */
 const KIND = { 'DEFINITION / EPIDEMIOLOGY': 'def', 'AETIOLOGY / RISK FACTORS': 'def', OVERVIEW: 'def', 'WHAT IT IS': 'def', 'LAW AND GUIDANCE': 'def', 'BACKGROUND AND GUIDANCE': 'def', 'CLINICAL FEATURES': 'fea', 'KEY RULES': 'fea', 'KEY POINTS': 'fea', INVESTIGATIONS: 'inv', DIAGNOSIS: 'inv', CHECK: 'inv', 'CHECK AND RECORD': 'inv', 'EXAM PEARLS': 'prl' };
-const WHERE = [['nam', 'Condition name'], ['eme', 'Emergency box'], ['def', 'Definition and causes'], ['fea', 'Clinical features'], ['inv', 'Investigations'], ['man', 'Management'], ['prl', 'Exam pearls'], ['tab', 'Tables']];
+const WHERE = [['nam', 'Condition name'], ['eme', 'Emergency box'], ['def', 'Definition and causes'], ['fea', 'Clinical features'], ['inv', 'Investigations'], ['man', 'Management'], ['prl', 'Exam points'], ['tab', 'Tables']];
 const WN = Object.fromEntries(WHERE);
 let TEXT = null;
 function buildText() {
   if (TEXT) return; TEXT = [];
   for (const id in C) {
-    const d = DATA[sysOf(id)].cards[id], L = [], add = (k, t, n) => { t = plain(t); L.push({ k, t, f: ' ' + words(t).join(' ') + ' ', n }); };
+    const d = DATA[sysOf(id)].cards[id], L = [], add = (k, t, n) => { t = plain(t).replace(/:\n/g, ': ').replace(/\n/g, '; '); L.push({ k, t, f: ' ' + words(t).join(' ') + ' ', n }); };
     if (d.e) add('eme', d.e);
     d.b.forEach(b => b[1].forEach(x => add(KIND[b[0]] || 'def', x)));
     d.m.forEach(m => m[1].forEach(x => add('man', x)));
@@ -174,12 +174,15 @@ let HL = null;
 function txt(s) {
   return s.split(/(\{\{[^{}]*\}\})/).map(p => {
     const m = /^\{\{([^|]*)\|(.*)\}\}$/.exec(p); if (!m) return hl(p, HL);
+    if (m[1][0] === '^') return `<a class="x" href="${tHref(+m[1].slice(1))}">${hl(m[2], HL)}</a>`;
     if (m[1][0] === '~') return `<a class="d" href="${dHref(m[1].slice(1))}">${hl(m[2], HL)}</a>`;
     if (m[1][0] === '@') return `<a class="x" href="#/${m[1].slice(1).split('/')[0]}">${hl(m[2], HL)}</a>`;
     return `<a class="x" href="${href(m[1])}" title="${esc(C[m[1]].n)}, ${SYS[sysOf(m[1])].name}">${hl(m[2], HL)}</a>`;
   }).join('');
 }
-const LAB = { 'DEFINITION / EPIDEMIOLOGY': ['Definition and epidemiology', 1], 'AETIOLOGY / RISK FACTORS': ['Aetiology and risk factors', 2], 'CLINICAL FEATURES': ['Clinical features', 3], INVESTIGATIONS: ['Investigations', 4], OVERVIEW: ['Overview', 1], DIAGNOSIS: ['Diagnosis', 4], 'EXAM PEARLS': ['Exam pearls', 2], 'WHAT IT IS': ['What it is', 1], 'LAW AND GUIDANCE': ['Law and guidance', 2], 'KEY RULES': ['Key rules', 3], 'CHECK AND RECORD': ['Check and record', 4], 'BACKGROUND AND GUIDANCE': ['Background and guidance', 2], 'KEY POINTS': ['Key points', 3], CHECK: ['Check', 4] };
+const LAB = { 'DEFINITION / EPIDEMIOLOGY': ['Definition and epidemiology', 1], 'AETIOLOGY / RISK FACTORS': ['Aetiology and risk factors', 2], 'CLINICAL FEATURES': ['Clinical features', 3], INVESTIGATIONS: ['Investigations', 4], OVERVIEW: ['Overview', 1], DIAGNOSIS: ['Diagnosis', 4], 'EXAM PEARLS': ['Exam points', 2], 'WHAT IT IS': ['What it is', 1], 'LAW AND GUIDANCE': ['Law and guidance', 2], 'KEY RULES': ['Rules', 3], 'CHECK AND RECORD': ['Check and record', 4], 'BACKGROUND AND GUIDANCE': ['Background and guidance', 2], 'KEY POINTS': ['Main points', 3], CHECK: ['Check', 4] };
+/* one card line; a long line is stored as several short ones, a first line that ends with a colon is their label */
+const ps = s => { const p = s.split('\n').filter(Boolean), lab = p.length > 2 && p[0].endsWith(':'); return p.map((x, i) => `<p${lab ? i ? ' class="in"' : ' class="lb"' : ''}>${txt(x)}</p>`).join(''); };
 function table(t) {
   if (t.ptr) return '';
   if (t.note) return `<p>${txt(t.note)}</p>`;
@@ -188,16 +191,17 @@ function table(t) {
   return `<div class="tb" id="t${t.n}">${h}<div class="scroll"><table><thead><tr>${t.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(c => `<td>${txt(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
 }
 function body(d) {
-  const bx = b => { const [l, k] = LAB[b[0]] || [b[0], 1]; return `<section class="box k${k}${b[0] === 'EXAM PEARLS' && d.b.length % 2 ? ' wide' : ''}"><h2>${l}</h2>${b[1].map(x => `<p>${txt(x)}</p>`).join('')}</section>`; };
+  const bx = b => { const [l, k] = LAB[b[0]] || [b[0], 1]; return `<section class="box k${k}${b[0] === 'EXAM PEARLS' && d.b.length % 2 ? ' wide' : ''}"><h2>${l}</h2>${b[1].map(ps).join('')}</section>`; };
   return (d.e ? `<p class="emer"><b>Emergency:</b> ${txt(d.e)}</p>` : '') + `<div class="quad">${d.b.map(bx).join('')}</div>` +
-    `<section class="man"><h2>${d.mt === 'IN PRACTICE' ? 'In practice' : 'Management'}</h2>${d.m.map(m => (m[0] ? `<h3>${hl(m[0], HL)}</h3>` : '') + (m[1].length ? `<div>${m[1].map(x => `<p>${txt(x)}</p>`).join('')}</div>` : '')).join('')}</section>` + (d.t || []).map(table).join('');
+    `<section class="man"><h2>${d.mt === 'IN PRACTICE' ? 'In practice' : 'Management'}</h2>${d.m.map(m => (m[0] ? `<h3>${hl(m[0], HL)}</h3>` : '') + (m[1].length ? `<div>${m[1].map(ps).join('')}</div>` : '')).join('')}</section>` + (d.t || []).map(table).join('');
 }
 /* topics that are not diseases: step guides, guides and booklets (data/layouts.js). Every line comes from the card data. */
 const LAY = window.MLA_LAYOUTS || {};
 const lineOf = (x, id) => { if (typeof x === 'string') return x; const [, t, i, j] = /^([bm])(\d+)\.(\d+)$/.exec(x[0]), c = DATA[sysOf(id)].cards[x[1] || id]; return c[t][+i][1][+j]; };
 function lines(L, id) {
-  const T = L.map(x => lineOf(x, id)), term = /^((?:\{\{[^{}]*\}\}|[^:.;{}]){2,90}): (.+)$/, k = T.filter(s => { const m = term.exec(s); return m && plain(m[1]).length < 44; }).length, terms_ = k > 1 && k >= T.length * .6;
+  const T = L.map(x => lineOf(x, id)).filter(Boolean), term = /^((?:\{\{[^{}]*\}\}|[^:.;{}]){2,90}): (.+)$/, k = T.filter(s => { const m = term.exec(s); return m && plain(m[1]).length < 44; }).length, terms_ = k > 1 && k >= T.length * .6;
   return T.map(s => {
+    if (s.includes('\n')) return ps(s);
     if (/^1\. .+\s2\. /.test(s)) return `<ol>${s.split(/(?:^|\s)\d\. /).filter(Boolean).map(x => `<li>${txt(x)}</li>`).join('')}</ol>`;
     const m = terms_ && term.exec(s); return m && plain(m[1]).length < 44 ? `<p><b>${txt(m[1])}:</b> ${txt(m[2])}</p>` : `<p>${txt(s)}</p>`;
   }).join('');
@@ -351,7 +355,7 @@ function facts(d) {
 /* one class: plain summary first, then the mechanism step by step; e = text from data/mech.js */
 function classBox(id, me, tag) {
   const c = DG.classes[id], e = c.e, T_ = tag || 'h2', more = c.d.filter(x => x !== me && !(e && e.v.some(y => y[2] === x))), sub = (t, h) => `<dt>${t}</dt><dd>${h}</dd>`, L = e && e.x ? 'ul' : 'ol';
-  return `<section class="cls">${me ? `<${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>` : ''}${e ? `<p class="short">${esc(e.h)}</p>` : ''}<dl>${sub('Mechanism of action', e ? `${e.t ? `<p class="target"><b>Target:</b> ${esc(e.t)}</p>` : ''}<${L} class="steps">${e.p.map(x => `<li>${esc(x)}</li>`).join('')}</${L}>` : esc(c.m))}${sub('Side effects', e ? `<ul class="se">${e.s.map(x => `<li>${esc(x[0])}${x[1] ? `<span>: ${esc(x[1])}</span>` : ''}</li>`).join('')}</ul>` : esc(c.s))}${sub('Contraindications and cautions', esc(c.c))}${e ? sub('How the drugs differ', `<table class="vs"><tbody>${e.v.map(x => `<tr><th scope="row">${x[2] && x[2] !== me ? `<a class="d" href="#/drug/${x[2]}">${esc(x[0])}</a>` : esc(x[0])}</th><td>${esc(x[1])}</td></tr>`).join('')}</tbody></table>`) : ''}${e && e.g ? sub('Good to know', esc(e.g)) : ''}${more.length ? sub(me ? 'Others in this group' : 'Drugs', more.map(dl_).join(', ')) : ''}</dl></section>`;
+  return `<section class="cls">${me ? `<${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>` : ''}${e ? `<p class="short">${esc(e.h)}</p>` : ''}<dl>${sub('Mechanism of action', e ? `${e.t ? `<p class="target"><b>Target:</b> ${esc(e.t)}</p>` : ''}<${L} class="steps">${e.p.map(x => `<li>${esc(x)}</li>`).join('')}</${L}>` : esc(c.m))}${sub('Side effects', e ? `<ul class="se">${e.s.map(x => `<li>${esc(x[0])}${x[1] ? `<span>: ${esc(x[1])}</span>` : ''}</li>`).join('')}</ul>` : esc(c.s))}${sub('Contraindications and cautions', esc(c.c))}${e ? sub('Differences within class', `<table class="vs"><tbody>${e.v.map(x => `<tr><th scope="row">${x[2] && x[2] !== me ? `<a class="d" href="#/drug/${x[2]}">${esc(x[0])}</a>` : esc(x[0])}</th><td>${esc(x[1])}</td></tr>`).join('')}</tbody></table>`) : ''}${e && e.g ? sub('Prescribing notes', esc(e.g)) : ''}${more.length ? sub(me ? 'Others in this group' : 'Drugs', more.map(dl_).join(', ')) : ''}</dl></section>`;
 }
 function usedIn(u) {
   if (!u || !u.length) return '';

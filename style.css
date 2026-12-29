@@ -244,6 +244,8 @@ body.reading{overflow:hidden}
 .box h2{font-size:15px;color:var(--lb);margin-bottom:6px}
 .box p,.man p{line-height:1.48;max-width:85ch}
 .box p+p{margin-top:5px}
+.box p.lb,.man p.lb,.guide p.lb{font-weight:600}
+.box p.in,.man p.in,.guide p.in{margin-top:2px;padding-left:14px}
 .k1{--bg:#FAF5FF;--bd:#D1C4E9;--lb:#6A1B9A}.k2{--bg:#FFFBF5;--bd:#FFE0B2;--lb:#B34700}.k3{--bg:#FFFBF0;--bd:#FFD180;--lb:#B34700}.k4{--bg:#F0F7FF;--bd:#90CAF9;--lb:#1565C0}
 .man{margin-bottom:var(--s4)}
 .man>h2{background:var(--green);color:#fff;font-size:16px;padding:8px var(--s4)}
