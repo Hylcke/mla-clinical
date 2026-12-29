@@ -306,3 +306,5 @@ dialog p{margin-top:var(--s2)}
 @media(max-width:1240px){.shell{grid-template-columns:240px minmax(0,1fr)}.rail{grid-column:2;position:static;max-height:none;columns:2}.rail section{break-inside:avoid}.top{gap:var(--s4)}.nav a{padding:8px}}
 @media(max-width:960px){.top{height:auto;grid-template-columns:1fr;padding:var(--s3) var(--s4);gap:var(--s2);position:static}.nav{justify-self:start;flex-wrap:wrap}.shell,.two{grid-template-columns:minmax(0,1fr)}.rail{grid-column:1}.side,.filt{position:static;max-height:320px}.row{grid-template-columns:1fr}.quad{grid-template-columns:1fr}}
 @media print{.top,.side,.rail,.foot,.step,.types,.vers{display:none}body{background:#fff}.shell{display:block;padding:0}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}.box,.man div,tr{break-inside:avoid}}
+.target{margin:0 0 var(--s3);padding:var(--s2) var(--s3);background:#EEF2F6;border-left:3px solid var(--navy);max-width:80ch}
+.why{margin-top:var(--s3)}
