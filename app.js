@@ -15,7 +15,7 @@ const plain = s => s.replace(/\{\{[^|{}]*\|([^{}]*)\}\}/g, '$1');
 
 /* ---------- data loading (script tags, so it also works from a folder) ---------- */
 const PICS = {}, packs = {};
-let DG = null, dgP; window.MLA = { drugs(o) { DG = o; }, pics(k, o) { Object.assign(PICS, o); }, add(id, d) { DATA[id] = d; (waiting[id] || []).forEach(f => f(d)); delete waiting[id]; } };
+let DG = null, dgP; window.MLA = { drugs(o) { DG = o; }, mech(o) { for (const k in o) if (DG.classes[k]) DG.classes[k].e = o[k]; }, pics(k, o) { Object.assign(PICS, o); }, add(id, d) { DATA[id] = d; (waiting[id] || []).forEach(f => f(d)); delete waiting[id]; } };
 function load(id) {
   if (DATA[id]) return Promise.resolve(DATA[id]);
   return new Promise((ok, no) => {
@@ -31,7 +31,8 @@ function pictures() {
   for (const k in by) (packs[k] = packs[k] || new Promise((ok, no) => { const s = document.createElement('script'); s.src = `pictures/${k}.js${VER}`; s.onload = ok; s.onerror = no; document.head.append(s); }))
     .then(() => by[k].forEach(i => { i.src = PICS[i.dataset.pic]; })).catch(() => { delete packs[k]; });
 }
-const loadDrugs = () => dgP || (dgP = new Promise((ok, no) => { const s = document.createElement('script'); s.src = `data/drugs.js${VER}`; s.onload = () => ok(DG); s.onerror = () => { dgP = null; s.remove(); no(new Error('drugs')); }; document.head.append(s); }));
+const script = f => new Promise((ok, no) => { const s = document.createElement('script'); s.src = f + VER; s.onload = ok; s.onerror = () => { s.remove(); no(new Error(f)); }; document.head.append(s); });
+const loadDrugs = () => dgP || (dgP = script('data/drugs.js').then(() => script('data/mech.js')).then(() => DG).catch(e => { dgP = null; throw e; }));
 let allP; const loadAll = () => allP || (allP = Promise.all([loadDrugs(), ...IX.systems.map(s => load(s.id))]).then(buildText).catch(e => { allP = null; throw e; }));
 
 /* ---------- text folding: oedema = edema, haem = hem, accents ignored ---------- */
@@ -310,9 +311,10 @@ function facts(d) {
   if (!d.r) return `<p class="nyet">Monitoring, renal and hepatic advice: not checked in the BNF yet.</p>`;
   return `<div class="facts">${L.map((l, i) => `<section class="f${i}"><h3>${l}</h3><p>${esc(d.r[i])}</p></section>`).join('')}</div><p class="from">Shortened from the BNF, checked 28 December 2026. eGFR in mL/minute/1.73 m².</p>`;
 }
+/* one class: plain summary first, then the mechanism step by step; e = text from data/mech.js */
 function classBox(id, me, tag) {
-  const c = DG.classes[id], T_ = tag || 'h2', more = c.d.filter(x => x !== me);
-  return `<section class="cls"><${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>${c.g && me ? '<p class="nyet">This entry covers several drugs together.</p>' : ''}<dl><dt>How it works</dt><dd>${esc(c.m)}</dd><dt>Side effects</dt><dd>${esc(c.s)}</dd><dt>Contraindications and cautions</dt><dd>${esc(c.c)}</dd>${more.length ? `<dt>${me ? 'Others in this group' : 'Drugs'}</dt><dd>${more.map(dl_).join(', ')}</dd>` : ''}</dl></section>`;
+  const c = DG.classes[id], e = c.e, T_ = tag || 'h2', more = c.d.filter(x => x !== me), sub = (t, h) => `<dt>${t}</dt><dd>${h}</dd>`, L = e && e.x ? 'ul' : 'ol';
+  return `<section class="cls">${me ? `<${T_}><a href="#/class/${id}">${esc(c.n)}</a></${T_}>` : ''}${c.g && me ? '<p class="nyet">This entry covers several drugs together.</p>' : ''}${e ? `<p class="short">${esc(e.h)}</p>` : ''}<dl>${e ? sub('How it works', `<${L} class="steps">${e.p.map(x => `<li>${esc(x)}</li>`).join('')}</${L}>`) : sub('How it works', esc(c.m))}${sub('Side effects', esc(c.s))}${e && e.s.length ? sub('Side effects explained', `<ul class="why">${e.s.map(x => `<li><b>${esc(x[0])}</b>${esc(x[1] || '')}</li>`).join('')}</ul>`) : ''}${sub('Contraindications and cautions', esc(c.c))}${e && e.d ? sub(c.d.length > 1 ? 'Differences' : 'Compared with other drugs', esc(e.d)) : ''}${e && e.g ? sub('Good to know', esc(e.g)) : ''}${more.length ? sub(me ? 'Others in this group' : 'Drugs', more.map(dl_).join(', ')) : ''}</dl>${e ? `<p class="from chk">${e.k ? `Checked: ${esc(/^[A-Z][a-z]/.test(e.k) ? e.k[0].toLowerCase() + e.k.slice(1) : e.k)}. ` : ''}${e.w ? `Textbook knowledge, not yet confirmed in a source: ${esc(e.w[0].toLowerCase() + e.w.slice(1))}.` : ''}</p>` : ''}</section>`;
 }
 function usedIn(u) {
   if (!u || !u.length) return '<p class="nyet">Not named in a card.</p>';
@@ -350,10 +352,11 @@ document.addEventListener('click', e => {
   e.preventDefault(); const h = a.getAttribute('href'); openPanel(h.startsWith('#/class/') ? 'c.' + h.slice(8) : h.slice(7), a);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel && drop.hidden && !$('dialog[open]')) closePanel(1); });
+const mtext = c => c.m + (c.e ? ' ' + [c.e.h, ...c.e.p, ...c.e.s.flat()].join(' ') : '');
 function drugsPage(P) {
   return loadDrugs().then(() => {
-    const D = Object.entries(DG.drugs).map(([k, d]) => { const cs = d.c.concat(d.o || []).map(c => DG.classes[c]); return { k, d, cn: (d.c.length ? d.c : d.o || []).map(c => DG.classes[c].n).join('; '), y: new Set([...cs.flatMap(c => c.y), ...(d.u || []).map(sysOf)]), f: ' ' + words([d.n, ...(d.r || []), ...d.c.map(c => { const x = DG.classes[c]; return x.n + ' ' + x.m + ' ' + x.s + ' ' + x.c; })].join(' ')).join(' ') }; }).sort((a, b) => a.d.n.localeCompare(b.d.n));
-    const K = Object.entries(DG.classes).map(([k, c]) => ({ k, c, y: new Set([...c.y, ...(c.u || []).map(sysOf)]), f: ' ' + words([c.n, c.m, c.s, c.c, ...c.d.map(x => DG.drugs[x].n)].join(' ')).join(' ') })).sort((a, b) => a.c.n.localeCompare(b.c.n));
+    const D = Object.entries(DG.drugs).map(([k, d]) => { const cs = d.c.concat(d.o || []).map(c => DG.classes[c]); return { k, d, cn: (d.c.length ? d.c : d.o || []).map(c => DG.classes[c].n).join('; '), y: new Set([...cs.flatMap(c => c.y), ...(d.u || []).map(sysOf)]), f: ' ' + words([d.n, ...(d.r || []), ...d.c.map(c => { const x = DG.classes[c]; return x.n + ' ' + mtext(x) + ' ' + x.s + ' ' + x.c; })].join(' ')).join(' ') }; }).sort((a, b) => a.d.n.localeCompare(b.d.n));
+    const K = Object.entries(DG.classes).map(([k, c]) => ({ k, c, y: new Set([...c.y, ...(c.u || []).map(sysOf)]), f: ' ' + words([c.n, mtext(c), c.s, c.c, ...c.d.map(x => DG.drugs[x].n)].join(' ')).join(' ') })).sort((a, b) => a.c.n.localeCompare(b.c.n));
     const done = D.filter(x => x.d.r || x.d.x).length; let v = P.v === 'classes' ? 'classes' : 'drugs';
     const tick = (n, l) => `<label class="check"><input type="checkbox" name="${n}">${l}</label>`;
     paint(`<main id="main" class="wrap" tabindex="-1"><h1 class="h1">Drugs</h1><p class="lead">Each drug and each class appears once. Monitoring, renal and hepatic advice is shortened from the BNF; ${done} of ${D.length} drugs are checked so far.</p>
@@ -367,7 +370,7 @@ function drugsPage(P) {
       $$('.views2 button').forEach(z => { z.setAttribute('aria-pressed', z.dataset.v === v); z.innerHTML = z.dataset.v === 'drugs' ? `Drugs A to Z <i>${a.length}</i>` : `Drug classes <i>${b.length}</i>`; });
       $('.dopt').hidden = v !== 'drugs';
       const cell = (o, i) => o.d.r ? `<span${has(o.d, i) ? '' : ' class="nyet"'}>${hl(o.d.r[i], x)}</span>` : i ? '<span></span>' : `<span class="nyet">${o.d.x ? 'No section in the BNF' : 'Not checked yet'}</span>`;
-      const R = v === 'drugs' ? a.map(o => `<a class="drow" href="#/drug/${o.k}"><b>${hl(o.d.n, x)}</b><span>${hl(o.cn, x)}</span>${cell(o, 0)}${cell(o, 1)}${cell(o, 2)}</a>`) : b.map(o => `<a class="drow k" href="#/class/${o.k}"><b>${hl(o.c.n, x)}</b><span>${hl(o.c.m, x)}</span><span>${hl(o.c.s, x)}</span><span>${o.c.d.map(d => hl(DG.drugs[d].n, x)).join(', ')}</span></a>`);
+      const R = v === 'drugs' ? a.map(o => `<a class="drow" href="#/drug/${o.k}"><b>${hl(o.d.n, x)}</b><span>${hl(o.cn, x)}</span>${cell(o, 0)}${cell(o, 1)}${cell(o, 2)}</a>`) : b.map(o => `<a class="drow k" href="#/class/${o.k}"><b>${hl(o.c.n, x)}</b><span>${hl(o.c.e ? o.c.e.h : o.c.m, x)}</span><span>${hl(o.c.s, x)}</span><span>${o.c.d.map(d => hl(DG.drugs[d].n, x)).join(', ')}</span></a>`);
       const hd = v === 'drugs' ? ['Drug', 'Class', 'Monitoring', 'Renal impairment', 'Hepatic impairment'] : ['Class', 'How it works', 'Side effects', 'Drugs'];
       $('#out').innerHTML = R.length ? `<div class="list"><div class="drow head${v === 'drugs' ? '' : ' k'}" aria-hidden="true">${hd.map(h => `<span>${h}</span>`).join('')}</div>${R.join('')}</div>` : none;
       $('#n').textContent = R.length + (v === 'drugs' ? ' drugs' : ' classes');
