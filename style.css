@@ -303,6 +303,7 @@ tbody tr:nth-child(odd) td{background:var(--tint)}
 .cls .chk{margin:var(--s4) 0 0;padding-top:var(--s2);border-top:1px solid var(--line);max-width:80ch}
 .also{margin:var(--s3) 0}
 .drugp{display:grid;grid-template-columns:minmax(0,820px) minmax(260px,360px);gap:var(--s7);align-items:start}
+@media(max-width:1100px){.drugp{grid-template-columns:minmax(0,1fr);gap:var(--s5)}}
 .used{position:sticky;top:84px;max-height:calc(100vh - 100px);overflow:auto;font-size:16px}
 .used>h2{font-size:19px;color:var(--navy);margin-bottom:var(--s3)}
 .used section{border-left:4px solid var(--c);padding-left:var(--s3);margin-bottom:var(--s4)}
