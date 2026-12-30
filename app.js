@@ -173,7 +173,7 @@ document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT
 /* ---------- ECGs: data/ecg.js holds the traces and the viewer; this list says which card shows which trace ---------- */
 const ECGS = {'cardiology/ecg-interpretation': ['normal'], 'cardiology/av-block-1st-degree': ['avb1'], 'cardiology/av-block-2nd-degree-mobitz-i-wenckebach': ['mob1'], 'cardiology/av-block-2nd-degree-mobitz-ii': ['mob2'], 'cardiology/av-block-3rd-degree-complete-heart-block': ['chb'], 'cardiology/bundle-branch-block-lbbb': ['lbbb'], 'cardiology/bundle-branch-block-rbbb': ['rbbb'], 'cardiology/bifascicular-and-trifascicular-block-hemiblock': ['bifas'], 'cardiology/atrial-fibrillation-af': ['af'], 'cardiology/atrial-flutter': ['flutter'], 'cardiology/tachyarrhythmias-svt-avnrt': ['avnrt'], 'cardiology/tachyarrhythmias-wolff-parkinson-white-wpw': ['wpw'], 'cardiology/ectopic-beats-atrial-ventricular': ['pvc'], 'cardiology/tachyarrhythmias-ventricular-tachycardia-vt': ['vt'], 'cardiology/tachyarrhythmias-torsades-de-pointes': ['torsades'], 'cardiology/tachyarrhythmias-ventricular-fibrillation-vf': ['vf'], 'cardiology/acute-coronary-syndrome-stemi': ['ant', 'antlat', 'inf', 'post'], 'cardiology/acute-coronary-syndrome-nstemi': ['nstemi', 'tinv'], 'cardiology/pericarditis-acute': ['pericarditis'], 'cardiology/hypertrophic-cardiomyopathy-hcm-hocm': ['hcm'], 'respiratory/pulmonary-hypertension': ['rvh'], 'respiratory/venous-thromboembolism-dvt-and-pe': ['pe'], 'renal/hyperkalaemia': ['hyperk'], 'renal/hypokalaemia': ['hypok'], 'cardiology/long-qt-syndrome-congenital': ['longqt'], 'cardiology/brugada-syndrome': ['brugada'], 'acute-care/hypothermia': ['hypothermia'], 'acute-care/tricyclic-antidepressant-overdose': ['tca'], 'cardiology/long-qt-syndrome-drug-induced': ['longqt'], 'cardiology/cardiac-arrest-shockable-vf-pulseless-vt': ['vf', 'vt'], 'cardiology/acute-coronary-syndrome-unstable-angina': ['nstemi', 'tinv'], 'cardiology/hypertension-essential': ['lvh'], 'cardiology/aortic-stenosis': ['lvh'], 'cardiology/cor-pulmonale': ['rvh']};
 let ecgP; const loadEcg = () => ecgP || (ecgP = script('data/ecg.js').then(() => window.MLA_ECG).catch(e => { ecgP = null; throw e; }));
-const ecgPage = k => loadEcg().then(E => E.page(k, paint, id => `<a href="${href(id)}">${esc(C[homeOf(id)].n)}</a>`));
+const ecgPage = k => loadEcg().then(E => E.page(k, paint, band('cardiology', 'ecgs'), id => `<a href="${href(id)}">${esc(C[homeOf(id)].n)}</a>`));
 
 /* ---------- drawing cards ---------- */
 let HL = null;
@@ -309,8 +309,13 @@ function cover() { // the colour buttons and the cross move from the top bar to 
   m.addEventListener('focusin', e => { const a = e.target.closest('[data-s]'); light(a ? a.dataset.s : ''); });
   m.addEventListener('focusout', () => light(''));
 }
+/* coloured head of a system with its tabs */
+function band(sys, tab) {
+  const S = SYS[sys], tabs = [['', 'Conditions'], ...(sys === 'cardiology' ? [['ecgs', 'ECGs']] : []), ['quick', 'Quick reference'], ['tables', 'Tables'], ['drugs', sys === 'ethics' ? 'Laws and cases' : 'Drugs'], ['sources', 'Guidelines used']];
+  return `<div class="band"><div><h1><i class="no">${S.no}</i>${S.name}</h1><p>${sum(S)} conditions in ${S.sections.length} sections</p><nav class="tabs" aria-label="${S.name} views">${tabs.map(([k, l]) => `<a href="#/${sys}${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div></div>`;
+}
 function systemPage(sys, tab, P) {
-  const S = SYS[sys], tabs = [['', 'Conditions'], ['quick', 'Quick reference'], ['tables', 'Tables'], ['drugs', sys === 'ethics' ? 'Laws and cases' : 'Drugs'], ['sources', 'Guidelines used']];
+  const S = SYS[sys];
   return load(sys).then(D => {
     let h = '';
     if (!tab) h = `<div class="tools"><div class="field"><label for="f">Filter ${S.name}</label><input id="f" type="text" autocomplete="off"></div><label class="check"><input type="checkbox" id="fe"> Emergencies only</label><span class="count" id="n" role="status"></span></div>` + S.sections.map(s => { const st = (D.secTables[s.id] || []).filter(t => !t.ptr); return `<section class="sec" id="s-${s.id}"><h2>${esc(s.name)}<span>${s.items.length}</span></h2><ul class="names">${s.items.map(([n, i]) => `<li data-k="${esc(fold(n))}" data-id="${i}"${C[i].e ? ' data-e' : ''}><a href="${href(i)}"><span>${esc(n)}</span>${C[i].e ? '<span class="em">Emergency</span>' : ''}${sysOf(homeOf(i)) !== sys ? `<span class="home-in">Full card in ${SYS[sysOf(homeOf(i))].name}</span>` : ''}</a></li>`).join('')}</ul>${st.map(t => `<details class="sectab"${P.t == t.n ? ' open' : ''}><summary>${esc(t.title || 'Table')}</summary>${table({ ...t, title: '' })}</details>`).join('')}</section>`; }).join('');
@@ -318,7 +323,7 @@ function systemPage(sys, tab, P) {
     else if (tab === 'drugs') h = D.drugs.map(t => `<div class="tb"><h2>${esc(S.name)}${D.drugs.length > 1 ? ', part ' + t.part : ''}</h2><div class="scroll"><table><thead><tr>${t.head.map(x => `<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`).join('');
     else if (tab === 'tables') h = `<div class="list">${IX.tables.filter(t => t[2] === sys && t[1]).map(t => `<a class="row" href="${tHref(t[0])}"><b>${esc(t[1])}</b><span>${t[5] ? 'Pictures' : 'Table'}</span><span>${t[4] ? esc(C[t[4]].n) : esc(S.sections.find(x => x.id === t[3]).name)}</span></a>`).join('')}</div>`;
     else h = `<div class="src">${D.sources.map(([p, t]) => `<p>${D.sources.length > 1 ? `<b>Part ${p}.</b> ` : ''}${esc(t)}</p>`).join('')}</div>`;
-    paint(`<div style="--c:#${S.color}"><div class="band"><div><h1><i class="no">${S.no}</i>${S.name}</h1><p>${sum(S)} conditions in ${S.sections.length} sections</p><nav class="tabs" aria-label="${S.name} views">${tabs.map(([k, l]) => `<a href="#/${sys}${k ? '/' + k : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div></div><main id="main" class="wrap" tabindex="-1">${h}</main></div>`, S.name);
+    paint(`<div style="--c:#${S.color}">${band(sys, tab)}<main id="main" class="wrap" tabindex="-1">${h}</main></div>`, S.name);
     if (!tab) {
       const go = () => { const f = terms($('#f').value), e = $('#fe').checked; let n = 0; $$('.sec').forEach(s => { let m = 0; $$('.names li', s).forEach(l => { const c = C[l.dataset.id], ok = (!e || l.hasAttribute('data-e')) && f.every(t => (' ' + l.dataset.k + ' ' + fold((c.a || []).join(' '))).includes(' ' + t)); l.hidden = !ok; m += ok; }); s.hidden = !m; n += m; }); $('#n').textContent = n + (n === 1 ? ' condition' : ' conditions'); };
       $('#f').oninput = go; $('#fe').onchange = go; go();
@@ -456,7 +461,7 @@ function searchPage(P) {
 
 /* ---------- router ---------- */
 function route() {
-  const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b] = p.split('/').map(decodeURIComponent);
+  const [p, qs] = location.hash.replace(/^#\/?/, '').split('?'), P = Object.fromEntries(new URLSearchParams(qs || '')), [a, b, c] = p.split('/').map(decodeURIComponent);
   const isCover = !a || a === 'cover', isHome = a === 'systems'; closePanel(); top_.append(extra); document.body.classList.remove('reading');
   document.body.classList.toggle('covered', isCover); if (isCover) { document.body.classList.remove('home'); if (finder.parentNode !== top_) top_.insertBefore(finder, $('.nav')); closeDrop(); return cover(); } document.body.classList.toggle('home', isHome); closeDrop();
   if (!isHome && finder.parentNode !== top_) top_.insertBefore(finder, $('.nav'));
@@ -467,7 +472,8 @@ function route() {
   else if (a === 'conditions') r = conditions(P);
   else if (a === 'emergencies') r = emergencies();
   else if (a === 'tables') r = tablesPage();
-  else if (a === 'ecgs') r = ecgPage(b || '');
+  else if (a === 'ecgs') return location.replace('#/cardiology/ecgs' + (b ? '/' + b : ''));
+  else if (a === 'cardiology' && b === 'ecgs') r = ecgPage(c || '');
   else if (a === 'drugs') r = drugsPage(P);
   else if (a === 'drug') r = drugPage(b);
   else if (a === 'class') r = drugPage('c.' + b);

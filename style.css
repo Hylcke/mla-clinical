@@ -488,4 +488,5 @@ body.home .top{grid-template-columns:auto 1fr auto}
 .ethumbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}.ethumbs section{background:var(--white);border:1px solid var(--line);padding:14px 18px}.ethumbs h3{font-size:18px;margin-bottom:8px}.ehands{display:flex;gap:30px}.ehands figcaption,.eminis figcaption{font-size:15px;color:var(--soft);margin-top:3px}.eminis{display:flex;gap:14px;align-items:flex-end;margin:12px 0 8px}.eminis figure{width:84px}.eminis svg{border:1px solid var(--line)}
 .ewheel{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--s5);align-items:start;margin:8px 0 10px}
 @media(max-width:1240px){.eshell{grid-template-columns:240px minmax(0,1fr)}}@media(max-width:960px){.eshell,.ethumbs,.ewheel{grid-template-columns:minmax(0,1fr)}.eshell .side{max-height:220px;overflow:auto}}@media(prefers-reduced-motion:reduce){.esw i,.esw i::after{transition:none}}
+.eshell main>h2.etitle{font-size:30px;line-height:1.2;margin:0 0 12px}
 /* ECG END */
