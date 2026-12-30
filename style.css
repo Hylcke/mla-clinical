@@ -153,6 +153,10 @@ body.covered .foot{display:none}
 .gd.prl h2{color:var(--amber)}
 .guide .tb{margin:0;padding:14px var(--s5) var(--s5)}
 .guide .tb h2{color:var(--ct);margin:0 0 var(--s2);font-size:17px;border:0;padding:0}
+.guide .gt .ld1{margin-bottom:10px}
+.guide .ld2{margin-top:10px}
+.gt thead td{background:var(--c);border:0;min-width:0}
+.gt .n2 td:first-child{width:30%}.gt .n3 td:first-child{width:22%}.gt .n4 td:first-child{width:22%}
 .stp{display:grid;grid-template-columns:56px minmax(0,1fr)}
 .stp .mk{background:var(--c);color:#fff;font-size:26px;font-weight:600;display:flex;justify-content:center;padding-top:10px}
 .stp+.stp{border-top:1px solid #fff}
@@ -454,3 +458,5 @@ body.home .top{grid-template-columns:auto 1fr auto}
 @media(max-width:1240px){.extra{gap:4px}}
 @media(max-width:960px){.top,body.home .top{grid-template-columns:1fr}.top .extra{justify-self:start}.about dl>div{grid-template-columns:1fr;gap:2px}}
 .about .disc{margin:0;padding:12px var(--s5);border-top:1px solid var(--line);color:var(--red)}
+/* tables written in a guide: one row under the other on a phone */
+@media(max-width:680px){.gt thead{display:none}.gt tr{display:block;border-top:1px solid var(--line)}.gt tbody td{display:block;border:0;width:auto!important;padding:4px 12px}.gt td:first-child{padding-top:10px}.gt td:last-child{padding-bottom:10px}.gt td:empty{display:none}.gt :is(.n3,.n4) td:not(:first-child)[data-l]::before{content:attr(data-l);display:block;font-size:14px;color:var(--soft)}}

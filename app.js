@@ -213,8 +213,11 @@ function part(o, id) {
   if (o.x) return TWO;
   if (o.sec) return table(Object.values(D.secTables).flat().find(t => t.n === o.sec));
   if ('t' in o) return table(D.cards[o.c || id].t[o.t]);
+  const up = o.pl ? `<p class="ld1">${txt(o.pl)}</p>` : '', dn = o.z ? `<p class="ld2">${txt(o.z)}</p>` : '';
+  if (o.tb) return `<section class="tb gt"><h2>${hl(o.h, HL)}</h2>${up}<div class="scroll"><table class="n${o.tb[0].length}"><thead><tr>${o.tb[0].map(x => x ? `<th scope="col">${esc(x)}</th>` : '<td></td>').join('')}</tr></thead><tbody>${o.tb.slice(1).map(r => `<tr>${r.map((c, i) => `<td${o.tb[0][i] ? ` data-l="${esc(o.tb[0][i])}"` : ''}>${txt(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${dn}</section>`;
+  if (o.ol) return `<section class="gd"><h2>${hl(o.h, HL)}</h2><div>${up}<ol>${o.ol.map(x => `<li>${txt(x)}</li>`).join('')}</ol>${dn}</div></section>`;
   if (o.n) return `<section class="stp"><span class="mk">${o.n}</span><div><h2>${hl(o.h, HL)}${o.s ? `<small>${esc(o.s)}</small>` : ''}</h2><div class="ld${o.a && o.l ? ' both' : ''}">${o.a ? `<div class="lk"><h3>${(LAY[id].lb || ['Look for'])[0]}</h3>${lines(o.a, id)}</div>` : ''}${o.l ? `<div class="dn"><h3>${(LAY[id].lb || ['', 'Do'])[1]}</h3>${lines(o.l, id)}</div>` : ''}</div></div></section>`;
-  return `<section class="gd${o.p ? ' prl' : ''}"><h2>${hl(o.h, HL)}</h2><div>${lines(o.l || [], id)}${o.q ? `<dl class="ask">${o.q.map(([a, w]) => `<div><dt>${txt(a)}</dt><dd>${txt(w)}</dd></div>`).join('')}</dl>` : ''}</div></section>`;
+  return `<section class="gd${o.p ? ' prl' : ''}"><h2>${hl(o.h, HL)}</h2><div>${up}${lines(o.l || [], id)}${dn}${o.q ? `<dl class="ask">${o.q.map(([a, w]) => `<div><dt>${txt(a)}</dt><dd>${txt(w)}</dd></div>`).join('')}</dl>` : ''}</div></section>`;
 }
 function layout(d, id) {
   const Y = LAY[id], em = d.e ? `<p class="emer"><b>Emergency:</b> ${txt(d.e)}</p>` : '';
