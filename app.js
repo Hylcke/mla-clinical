@@ -170,6 +170,11 @@ drop.addEventListener('click', e => { if (e.target.closest('a')) { closeDrop(); 
 document.addEventListener('pointerdown', e => { if (!finder.contains(e.target)) closeDrop(); });
 document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); if (document.body.classList.contains('covered')) { location.hash = '#/systems'; setTimeout(() => q.focus(), 60); } else { q.focus(); q.select(); } } });
 
+/* ---------- ECGs: data/ecg.js holds the traces and the viewer; this list says which card shows which trace ---------- */
+const ECGS = {'cardiology/ecg-interpretation': ['normal'], 'cardiology/av-block-1st-degree': ['avb1'], 'cardiology/av-block-2nd-degree-mobitz-i-wenckebach': ['mob1'], 'cardiology/av-block-2nd-degree-mobitz-ii': ['mob2'], 'cardiology/av-block-3rd-degree-complete-heart-block': ['chb'], 'cardiology/bundle-branch-block-lbbb': ['lbbb'], 'cardiology/bundle-branch-block-rbbb': ['rbbb'], 'cardiology/bifascicular-and-trifascicular-block-hemiblock': ['bifas'], 'cardiology/atrial-fibrillation-af': ['af'], 'cardiology/atrial-flutter': ['flutter'], 'cardiology/tachyarrhythmias-svt-avnrt': ['avnrt'], 'cardiology/tachyarrhythmias-wolff-parkinson-white-wpw': ['wpw'], 'cardiology/ectopic-beats-atrial-ventricular': ['pvc'], 'cardiology/tachyarrhythmias-ventricular-tachycardia-vt': ['vt'], 'cardiology/tachyarrhythmias-torsades-de-pointes': ['torsades'], 'cardiology/tachyarrhythmias-ventricular-fibrillation-vf': ['vf'], 'cardiology/acute-coronary-syndrome-stemi': ['ant', 'antlat', 'inf', 'post'], 'cardiology/acute-coronary-syndrome-nstemi': ['nstemi', 'tinv'], 'cardiology/pericarditis-acute': ['pericarditis'], 'cardiology/hypertrophic-cardiomyopathy-hcm-hocm': ['hcm'], 'respiratory/pulmonary-hypertension': ['rvh'], 'respiratory/venous-thromboembolism-dvt-and-pe': ['pe'], 'renal/hyperkalaemia': ['hyperk'], 'renal/hypokalaemia': ['hypok'], 'cardiology/long-qt-syndrome-congenital': ['longqt'], 'cardiology/brugada-syndrome': ['brugada'], 'acute-care/hypothermia': ['hypothermia'], 'acute-care/tricyclic-antidepressant-overdose': ['tca'], 'cardiology/long-qt-syndrome-drug-induced': ['longqt'], 'cardiology/cardiac-arrest-shockable-vf-pulseless-vt': ['vf', 'vt'], 'cardiology/acute-coronary-syndrome-unstable-angina': ['nstemi', 'tinv'], 'cardiology/hypertension-essential': ['lvh'], 'cardiology/aortic-stenosis': ['lvh'], 'cardiology/cor-pulmonale': ['rvh']};
+let ecgP; const loadEcg = () => ecgP || (ecgP = script('data/ecg.js').then(() => window.MLA_ECG).catch(e => { ecgP = null; throw e; }));
+const ecgPage = k => loadEcg().then(E => E.page(k, paint, id => `<a href="${href(id)}">${esc(C[homeOf(id)].n)}</a>`));
+
 /* ---------- drawing cards ---------- */
 let HL = null;
 function txt(s) {
@@ -262,6 +267,7 @@ function drawCard(id, P) {
       d.c && d.c.filter(n => T[n].title).length ? `<section><h2>Compared in</h2>${long(d.c.filter(n => T[n].title).map(n => `<li><a style="--c:#${SYS[T[n].sys].color}" href="${tHref(n)}">${esc(T[n].title)}<small>${SYS[T[n].sys].name}</small></a></li>`), 5)}</section>` : '',
       from.length ? `<section><h2>Mentioned in</h2>${long(from.map(i => li(i)), 6)}</section>` : ''].join('');
     paint(`<div class="shell" style="--c:#${S.color}">${side}<main id="main" class="card" tabindex="-1"><p class="crumb"><a href="#/${sys}">${S.name}</a> / <a href="#/${sys}?s=${sec.id}">${esc(sec.name)}</a></p><h1>${esc(c.n)}</h1>${sib}${twin}${vers}${vid !== id && C[vid].n !== c.n ? `<h2 class="vname">${esc(C[vid].n)}</h2>` : ''}<div>${LAY[vid] ? layout(vd, vid) : body(vd)}</div><nav class="step" aria-label="Next and previous">${step(flat[k - 1], 'Previous')}${step(flat[k + 1], 'Next')}</nav></main><aside class="rail" aria-label="Links from this card">${rail}</aside></div>`, c.n);
+    if (ECGS[id] && vid === id) { const e = document.createElement('section'), q = $('.card .quad'), g = $('.card .guide'); e.className = 'ebox'; e.innerHTML = '<h2>ECG</h2>'; q ? q.after(e) : g.after(e); loadEcg().then(E => { if (e.isConnected) E.box(e, ECGS[id]); }, () => e.remove()); }
     wireBook(); const cur = $('.side [aria-current]'), sd = $('.side'); if (cur) sd.scrollTop = cur.offsetTop - 160;
     if (P.t && $('#t' + P.t)) $('#t' + P.t).scrollIntoView();
     else if (HL) { const m = $('.card mark'); if (m && m.getBoundingClientRect().bottom > innerHeight) m.scrollIntoView({ block: 'center' }); }
@@ -461,6 +467,7 @@ function route() {
   else if (a === 'conditions') r = conditions(P);
   else if (a === 'emergencies') r = emergencies();
   else if (a === 'tables') r = tablesPage();
+  else if (a === 'ecgs') r = ecgPage(b || '');
   else if (a === 'drugs') r = drugsPage(P);
   else if (a === 'drug') r = drugPage(b);
   else if (a === 'class') r = drugPage('c.' + b);
