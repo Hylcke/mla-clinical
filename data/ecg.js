@@ -96,7 +96,7 @@ const EUI = (() => {
   /* box on a condition card */
   function box(el, ids) {
     el.dataset.k = ids[0];
-    const draw = () => { const k = el.dataset.k; el.innerHTML = `<h2>ECG</h2>${ids.length > 1 ? `<div class="etabs">${ids.map(i => `<button type="button" data-k="${i}" aria-pressed="${i === k}">${h(D.e[i].n)}</button>`).join('')}</div>` : ''}${view(k, {})}<p class="emore"><a href="#/cardiology/ecgs/${k}">${h(D.e[k].n)}: ${k === 'normal' ? 'physiology' : 'pathophysiology of ECG changes'}</a></p>${ids[0] === 'normal' ? '<p class="emore"><a href="#/cardiology/ecgs">How to read an ECG: RACER, the axis with two thumbs and 34 examples</a></p>' : ''}`; };
+    const draw = () => { const k = el.dataset.k; el.innerHTML = `<h2>ECG</h2>${ids.length > 1 ? `<div class="etabs">${ids.map(i => `<button type="button" data-k="${i}" aria-pressed="${i === k}">${h(D.e[i].n)}</button>`).join('')}</div>` : ''}${view(k, {})}<p class="emore"><a href="#/cardiology/ecgs/${k}">${h(D.e[k].n)}: ${k === 'normal' ? 'physiology' : 'pathophysiology of ECG changes'}</a></p>${ids[0] === 'normal' ? '<p class="emore"><a href="#/cardiology/ecgs">How to read an ECG: RACER, the axis with two thumbs and all examples</a></p>' : ''}`; };
     S.hide = false; draw(); wire(el, draw);
   }
   const TH = [['normal', 1, 1, 'Normal axis', 'Both thumbs up: −30° to +90°.'], ['bifas', 1, 0, 'Left axis deviation', 'Left thumb up, right thumb down, and lead II down too: beyond −30°.'], ['rvh', 0, 1, 'Right axis deviation', 'Left thumb down, right thumb up: beyond +90°.'], ['inf', 1, 0, 'Looks left, but is still normal', 'Left thumb up and right thumb down, but lead II points up.']];
