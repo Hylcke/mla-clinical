@@ -80,15 +80,15 @@ const EUI = (() => {
   /* one ECG with its switch, the main findings and, on its own page, the mechanism */
   function view(k, o) {
     const e = D.e[k], q = o.full && quiet();
-    return `<div class="ebar">${sw('on', S.on, 'Show the findings')}${o.full ? sw('hide', S.hide, 'Test yourself: hide the names') : ''}</div>
+    return `<div class="ebar">${sw('on', S.on, 'Main ECG findings')}</div>
       <div class="epaper${S.on ? ' eon' : ''}" tabindex="0" role="group" aria-label="ECG trace">${ECG.draw(q ? { ...e, n: 'name hidden', dx: '' } : e)}</div>
-      ${q ? '<div class="efind"><p>Turn on the findings to see the answer.</p></div>' : `<div class="efind"><h2>Main findings</h2><p>${h(e.dx)}</p>${S.on ? `<ol>${e.f.map((f, i) => `<li>${f[1].length ? `<button type="button" data-f="${i}" aria-pressed="false">${h(f[0])}</button>` : `<span>${h(f[0])}</span>`}</li>`).join('')}</ol>` : ''}</div>`}
-      ${q || !o.full ? '' : `<section class="ewhy"><h2>Why this happens</h2>${e.w.map(p => `<p>${h(p)}</p>`).join('')}</section>`}`;
+      ${q ? '<div class="efind"><p>Turn on the main ECG findings to see the answer.</p></div>' : `<div class="efind"><h2>Main findings</h2><p>${h(e.dx)}</p>${S.on ? `<ol>${e.f.map((f, i) => `<li>${f[1].length ? `<button type="button" data-f="${i}" aria-pressed="false">${h(f[0])}</button>` : `<span>${h(f[0])}</span>`}</li>`).join('')}</ol>` : ''}</div>`}
+      ${q || !o.full ? '' : `<section class="ewhy"><h2>${k === 'normal' ? 'Physiology of the normal ECG' : 'Pathophysiology of ECG changes'}</h2>${e.w.map(p => `<p>${h(p)}</p>`).join('')}</section>`}`;
   }
   function wire(el, draw) {
     el.onclick = ev => {
       const b = ev.target.closest('button'); if (!b || !el.contains(b)) return;
-      if (b.dataset.sw) { const y = scrollY; S[b.dataset.sw] = !S[b.dataset.sw]; if (b.dataset.sw === 'hide' && S.hide) S.on = false; draw(); scrollTo(0, y); const n = el.querySelector(`[data-sw="${b.dataset.sw}"]`); if (n) n.focus({ preventScroll: true }); }
+      if (b.dataset.sw) { const y = scrollY; S[b.dataset.sw] = !S[b.dataset.sw]; draw(); scrollTo(0, y); const n = el.querySelector(`[data-sw="${b.dataset.sw}"]`); if (n) n.focus({ preventScroll: true }); }
       else if (b.dataset.f) { const was = b.getAttribute('aria-pressed') === 'true', p = el.querySelector('.epaper'); el.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', 'false')); p.classList.toggle('epick', !was); if (!was) { b.setAttribute('aria-pressed', 'true'); p.querySelectorAll('.mk g[data-n]').forEach(g => g.classList.toggle('cur', g.dataset.n === b.dataset.f)); } }
       else if (b.dataset.k) { el.dataset.k = b.dataset.k; draw(); }
     };
@@ -96,7 +96,7 @@ const EUI = (() => {
   /* box on a condition card */
   function box(el, ids) {
     el.dataset.k = ids[0];
-    const draw = () => { const k = el.dataset.k; el.innerHTML = `<h2>ECG</h2>${ids.length > 1 ? `<div class="etabs">${ids.map(i => `<button type="button" data-k="${i}" aria-pressed="${i === k}">${h(D.e[i].n)}</button>`).join('')}</div>` : ''}${view(k, {})}<p class="emore"><a href="#/ecgs/${k}">${h(D.e[k].n)}: why the ECG looks like this</a></p>${ids[0] === 'normal' ? '<p class="emore"><a href="#/ecgs">How to read an ECG: RACER, the axis with two thumbs and 34 examples</a></p>' : ''}`; };
+    const draw = () => { const k = el.dataset.k; el.innerHTML = `<h2>ECG</h2>${ids.length > 1 ? `<div class="etabs">${ids.map(i => `<button type="button" data-k="${i}" aria-pressed="${i === k}">${h(D.e[i].n)}</button>`).join('')}</div>` : ''}${view(k, {})}<p class="emore"><a href="#/ecgs/${k}">${h(D.e[k].n)}: ${k === 'normal' ? 'physiology' : 'pathophysiology of ECG changes'}</a></p>${ids[0] === 'normal' ? '<p class="emore"><a href="#/ecgs">How to read an ECG: RACER, the axis with two thumbs and 34 examples</a></p>' : ''}`; };
     S.hide = false; draw(); wire(el, draw);
   }
   const TH = [['normal', 1, 1, 'Normal axis', 'Both thumbs up: −30° to +90°.'], ['bifas', 1, 0, 'Left axis deviation', 'Left thumb up, right thumb down, and lead II down too: beyond −30°.'], ['rvh', 0, 1, 'Right axis deviation', 'Left thumb down, right thumb up: beyond +90°.'], ['inf', 1, 0, 'Looks left, but is still normal', 'Left thumb up and right thumb down, but lead II points up.']];
@@ -114,10 +114,10 @@ const EUI = (() => {
     <h2>Which way the axis moves</h2><div class="ewheel"><div>${ECG.wheel()}</div>${table(['Change', 'The axis moves', 'Example'], [['Hypertrophy', 'Towards the thick ventricle, because more muscle gives a larger signal.', 'Right ventricular hypertrophy: right. Left ventricular hypertrophy: left.'], ['Infarction', 'Away from the infarct, because dead muscle gives no signal.', 'Inferior infarct: left. Lateral infarct: right.'], ['Fascicular block', 'Towards the area of the blocked fascicle, because this area is depolarised last and nothing opposes it.', 'Left anterior fascicular block: left. Left posterior fascicular block: right.'], ['Acute right heart strain', 'To the right.', 'Pulmonary embolism']])}</div>
     <p>Right bundle branch block alone does not usually change the axis. If the axis is abnormal too, a fascicle is also blocked (bifascicular block). A right axis is normal in children and can be normal in tall, thin adults.</p>
     <h2>Bundle branch block: WiLLiaM MaRRoW</h2><p>The first letter is the shape in V1, the last letter is the shape in V6, and the double letter in the middle is the side.</p>${table(['Word', 'V1', 'V6', 'Block'], [['WiLLiaM', 'W', 'M', '<a href="#/ecgs/lbbb">Left bundle branch block</a>'], ['MaRRoW', 'M', 'W', '<a href="#/ecgs/rbbb">Right bundle branch block</a>']])}
-    <h2>A normal 12-lead ECG</h2><p>Turn on the findings to see the normal intervals.</p><div id="enor"></div>
+    <h2>A normal 12-lead ECG</h2><p>Turn on the main ECG findings to see the normal intervals.</p><div id="enor"></div>
     <h2>Where the traces come from</h2><p>${real.length} traces are recordings of patients and healthy volunteers: <a href="https://physionet.org/content/ptbdb/1.0.0/">PTB Diagnostic ECG Database</a> (<a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a>), and the Georgia, Chapman-Shaoxing, Ningbo and PTB-XL databases in the <a href="https://physionet.org/content/challenge-2021/1.0.3/">PhysioNet Challenge 2021</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). They were filtered and cut to 10 seconds.</p><p>${model.length} traces are computer models, built from normal and paced beats of these recordings: ${model.join(', ')}.</p>`;
   }
-  const side = k => `<nav class="side" aria-label="ECGs"><a href="#/ecgs">ECGs</a><details open><summary>Start here</summary><ul><li><a href="#/ecgs"${k ? '' : ' aria-current="page"'}>How to read an ECG</a></li></ul></details>${S.hide ? `<details open><summary>Names hidden</summary><ul>${D.order.map(i => `<li><a href="#/ecgs/${i}"${i === k ? ' aria-current="page"' : ''}>ECG ${no(i)}</a></li>`).join('')}</ul></details>` : G.map(g => `<details open><summary>${g}</summary><ul>${D.order.filter(i => D.e[i].g === g).map(i => `<li><a href="#/ecgs/${i}"${i === k ? ' aria-current="page"' : ''}>${h(D.e[i].n)}</a></li>`).join('')}</ul></details>`).join('')}</nav>`;
+  const side = k => `<nav class="side" aria-label="ECGs"><div class="etop"><a href="#/ecgs">ECGs</a><button type="button" class="etest" aria-pressed="${S.hide}">Test yourself</button></div><details open><summary>Start here</summary><ul><li><a href="#/ecgs"${k ? '' : ' aria-current="page"'}>How to read an ECG</a></li></ul></details>${S.hide ? `<details open><summary>Names hidden</summary><ul>${D.order.map(i => `<li><a href="#/ecgs/${i}"${i === k ? ' aria-current="page"' : ''}>ECG ${no(i)}</a></li>`).join('')}</ul></details>` : G.map(g => `<details open><summary>${g}</summary><ul>${D.order.filter(i => D.e[i].g === g).map(i => `<li><a href="#/ecgs/${i}"${i === k ? ' aria-current="page"' : ''}>${h(D.e[i].n)}</a></li>`).join('')}</ul></details>`).join('')}</nav>`;
   function page(k, paint, link) {
     if (k && !D.e[k]) k = '';
     if (!k) S.hide = false; else if (S.hide) S.on = false;
@@ -125,7 +125,8 @@ const EUI = (() => {
     const draw = keep => {
       const e = D.e[k], i = no(k) - 1;
       paint(`<div class="shell eshell" style="--c:#B22222">${side(k)}<main id="main" class="card" tabindex="-1">${k ? `<p class="crumb"><a href="#/ecgs">ECGs</a> / ${quiet() ? 'Names hidden' : e.g}</p><h1>${quiet() ? 'ECG ' + no(k) : h(e.n)}</h1>${view(k, { full: 1 })}${quiet() ? '' : `<p class="emore">Condition: ${link(e.card)}</p>`}<nav class="step" aria-label="Next and previous">${step(i - 1, 'Previous')}${step(i + 1, 'Next')}</nav>` : intro()}</main></div>`, k ? (quiet() ? 'ECG ' + no(k) : e.n) : 'How to read an ECG', keep);
-      const m = document.querySelector('#main'), sd = document.querySelector('.side'), cur = sd.querySelector('[aria-current]'); if (cur) sd.scrollTop = cur.offsetTop - 160;
+      const m = document.querySelector('#main'), sd = document.querySelector('.side'), cur = sd.querySelector('[aria-current]'); if (cur) sd.scrollTop = cur.offsetTop - Math.min(160, sd.clientHeight / 3);
+      sd.querySelector('.etest').onclick = () => { S.hide = !S.hide; S.on = false; if (!k) { location.hash = '#/ecgs/' + D.order[0]; return; } const y = scrollY; draw(1); scrollTo(0, y); document.querySelector('.etest').focus({ preventScroll: true }); };
       if (k) wire(m, () => draw(1)); else { const n = document.querySelector('#enor'), f = () => { n.innerHTML = view('normal', {}); }; f(); wire(n, f); }
     };
     draw();
