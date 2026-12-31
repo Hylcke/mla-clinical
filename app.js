@@ -174,6 +174,19 @@ document.addEventListener('keydown', e => { if ((e.key === '/' && !/INPUT|SELECT
 const ECGS = {'cardiology/ecg-interpretation': ['normal'], 'cardiology/av-block-1st-degree': ['avb1'], 'cardiology/av-block-2nd-degree-mobitz-i-wenckebach': ['mob1'], 'cardiology/av-block-2nd-degree-mobitz-ii': ['mob2'], 'cardiology/av-block-3rd-degree-complete-heart-block': ['chb'], 'cardiology/bundle-branch-block-lbbb': ['lbbb'], 'cardiology/bundle-branch-block-rbbb': ['rbbb'], 'cardiology/bifascicular-and-trifascicular-block-hemiblock': ['bifas'], 'cardiology/atrial-fibrillation-af': ['af', 'digoxin'], 'cardiology/atrial-flutter': ['flutter'], 'cardiology/tachyarrhythmias-svt-avnrt': ['avnrt'], 'cardiology/tachyarrhythmias-wolff-parkinson-white-wpw': ['wpw'], 'cardiology/ectopic-beats-atrial-ventricular': ['pvc'], 'cardiology/tachyarrhythmias-ventricular-tachycardia-vt': ['vt'], 'cardiology/tachyarrhythmias-torsades-de-pointes': ['torsades'], 'cardiology/tachyarrhythmias-ventricular-fibrillation-vf': ['vf'], 'cardiology/acute-coronary-syndrome-stemi': ['ant', 'antlat', 'inf', 'post'], 'cardiology/acute-coronary-syndrome-nstemi': ['nstemi', 'tinv'], 'cardiology/pericarditis-acute': ['pericarditis'], 'cardiology/hypertrophic-cardiomyopathy-hcm-hocm': ['hcm'], 'respiratory/pulmonary-hypertension': ['rvh'], 'respiratory/venous-thromboembolism-dvt-and-pe': ['pe'], 'renal/hyperkalaemia': ['hyperk'], 'renal/hypokalaemia': ['hypok'], 'cardiology/long-qt-syndrome-congenital': ['longqt'], 'acute-care/digoxin-toxicity': ['digoxin'], 'cardiology/brugada-syndrome': ['brugada'], 'acute-care/hypothermia': ['hypothermia'], 'acute-care/tricyclic-antidepressant-overdose': ['tca'], 'cardiology/long-qt-syndrome-drug-induced': ['longqt'], 'cardiology/cardiac-arrest-shockable-vf-pulseless-vt': ['vf', 'vt'], 'cardiology/acute-coronary-syndrome-unstable-angina': ['nstemi', 'tinv'], 'cardiology/hypertension-essential': ['lvh'], 'cardiology/aortic-stenosis': ['lvh'], 'cardiology/cor-pulmonale': ['rvh']};
 const FLOWS = ['cardiology/acute-coronary-syndrome-stemi', 'cardiology/cardiac-arrest-non-shockable-pea-asystole', 'cardiology/cardiac-arrest-shockable-vf-pulseless-vt', 'cardiology/heart-failure-hfref-systolic', 'cardiology/hypertension-essential', 'endocrine/diabetic-ketoacidosis-dka', 'endocrine/type-2-diabetes-mellitus', 'neurology/status-epilepticus', 'paediatrics/asthma-childhood', 'renal/hyperkalaemia', 'respiratory/asthma-chronic', 'respiratory/chronic-obstructive-pulmonary-disease-copd', 'respiratory/venous-thromboembolism-dvt-and-pe'];
 let flowP; const loadFlow = () => flowP || (flowP = script('data/flow.js').then(() => window.MLA_FLOW).catch(e => { flowP = null; throw e; }));
+let figP; const loadFigs = () => figP || (figP = script('data/figs.js').then(() => window.MLA_FIGS).catch(() => { figP = null; return { f: {}, c: {} }; }));
+const CRED = { B: 'Anatomical models: BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 Japan.', H: 'Body model: MakeHuman, CC0.', BH: 'Anatomical models: BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 Japan; MakeHuman, CC0.', x: 'X-rays (a) to (c): Ezzati and Pezeshk, <a href="https://doi.org/10.3390/diagnostics12092134" target="_blank" rel="noopener">Diagnostics 2022;12(9):2134</a>, CC BY 4.0. Bones in (d): BodyParts3D, CC BY-SA 2.1 Japan.' };
+const figSrc = (F, k) => `figures/${k}.webp?h=${F.f[k][6]}`;
+const figure = (F, k, h) => { const [t, n, c, a, w, y] = F.f[k]; return `<figure class="fg">${t && !h ? `<figcaption>${esc(t)}</figcaption>` : ''}<button type="button" data-fig="${k}" aria-label="Enlarge: ${esc(t || a)}"><img loading="lazy" decoding="async" src="${figSrc(F, k)}" width="${w}" height="${y}" alt="${esc(a)}"></button>${n ? `<p>${esc(n)}</p>` : ''}${CRED[c] ? `<p class="fc">${CRED[c]}</p>` : ''}</figure>`; };
+const FNAME = { 'nephrotic-injury-mechanisms': 'Nephrotic syndrome: mechanisms of injury', 'nephritic-injury-mechanisms': 'Nephritic syndrome: mechanisms of injury', 'postpartum-haemorrhage': 'Primary postpartum haemorrhage: causes and management' };
+function putFigs(F, id) { // top of the page, above Management, after Management, and closed ones below them
+  const c = F.c[id]; if (!c) return;
+  const g = $('.card .guide'), q = $('.card .quad'), m = $('.card .man'), box = (ks, x = '') => { const e = document.createElement('section'); e.className = 'figbox'; e.innerHTML = ks.map(k => figure(F, k)).join('') + x; return e; };
+  const more = c[3].length ? `<div class="fmore"><h2>${c[0].length + c[1].length + c[2].length ? 'More figures' : 'Figures'}</h2>${c[3].map(k => `<details><summary>${esc(F.f[k][0] || FNAME[k])}</summary>${figure(F, k, 1)}</details>`).join('')}</div>` : '';
+  if (c[0].length) (g || q).before(box(c[0]));
+  if (g) { if (c[1].length || c[2].length || more) g.after(box([...c[1], ...c[2]], more)); return; }
+  if (!m) return; if (c[1].length) q.after(box(c[1])); if (c[2].length || more) m.after(box(c[2], more));
+}
 let ecgP; const loadEcg = () => ecgP || (ecgP = script('data/ecg.js').then(() => window.MLA_ECG).catch(e => { ecgP = null; throw e; }));
 const ecgPage = k => loadEcg().then(E => E.page(k, paint, band('cardiology', 'ecgs'), id => `<a href="${href(id)}">${esc(C[homeOf(id)].n)}</a>`));
 
@@ -253,7 +266,7 @@ const items = (sys, sec) => SYS[sys].sections.find(s => s.id === sec).items;
 function drawCard(id, P) {
   const sys = sysOf(id), S = SYS[sys], c = C[id], sec = S.sections.find(s => s.id === c.s);
   return load(sys).then(async D => {
-    const d = D.cards[id], vs = d.v || []; await Promise.all(vs.map(v => load(sysOf(v))));
+    const d = D.cards[id], vs = d.v || [], F = await loadFigs(); await Promise.all(vs.map(v => load(sysOf(v))));
     const vid = vs.find(v => sysOf(v) === P.v) || id, vd = DATA[sysOf(vid)].cards[vid];
     HL = P.q ? rx(terms(P.q)) : null;
     const side = `<nav class="side" aria-label="${S.name}"><a href="#/${sys}"><i class="no">${S.no}</i>${S.name}</a>${S.sections.map(s => `<details${s === sec ? ' open' : ''}><summary>${esc(s.name)}</summary><ul>${s.items.map(([n, i]) => `<li><a href="${href(i)}"${i === id ? ' aria-current="page"' : ''}>${esc(n)}${sysOf(homeOf(i)) !== sys ? `<small>in ${SYS[sysOf(homeOf(i))].name}</small>` : ''}</a></li>`).join('')}</ul></details>`).join('')}</nav>`;
@@ -269,6 +282,7 @@ function drawCard(id, P) {
       d.c && d.c.filter(n => T[n].title).length ? `<section><h2>Compared in</h2>${long(d.c.filter(n => T[n].title).map(n => `<li><a style="--c:#${SYS[T[n].sys].color}" href="${tHref(n)}">${esc(T[n].title)}<small>${SYS[T[n].sys].name}</small></a></li>`), 5)}</section>` : '',
       from.length ? `<section><h2>Mentioned in</h2>${long(from.map(i => li(i)), 6)}</section>` : ''].join('');
     paint(`<div class="shell" style="--c:#${S.color}">${side}<main id="main" class="card" tabindex="-1"><p class="crumb"><a href="#/${sys}">${S.name}</a> / <a href="#/${sys}?s=${sec.id}">${esc(sec.name)}</a></p><h1>${esc(c.n)}</h1>${sib}${twin}${vers}${vid !== id && C[vid].n !== c.n ? `<h2 class="vname">${esc(C[vid].n)}</h2>` : ''}<div>${LAY[vid] ? layout(vd, vid) : body(vd)}</div><nav class="step" aria-label="Next and previous">${step(flat[k - 1], 'Previous')}${step(flat[k + 1], 'Next')}</nav></main><aside class="rail" aria-label="Links from this card">${rail}</aside></div>`, c.n);
+    if (vid === id) putFigs(F, id);
     if (ECGS[id] && vid === id) { const e = document.createElement('section'), q = $('.card .quad'), g = $('.card .guide'); e.className = 'ebox'; e.innerHTML = '<h2>ECG</h2>'; q ? q.after(e) : g.after(e); loadEcg().then(E => { if (e.isConnected) E.box(e, ECGS[id]); }, () => e.remove()); }
     if (FLOWS.includes(vid)) { const e = document.createElement('section'), m = $('.card .man'), g = $('.card .guide'); e.className = 'fbox'; e.innerHTML = '<h2>Flowchart</h2>'; m ? m.before(e) : g.after(e); loadFlow().then(F => { if (e.isConnected) e.innerHTML = `<h2>${F[vid].length > 1 ? 'Flowcharts' : 'Flowchart'}</h2>` + F[vid].join(''); }, () => e.remove()); }
     wireBook(); const cur = $('.side [aria-current]'), sd = $('.side'); if (cur) sd.scrollTop = cur.offsetTop - 160;
@@ -490,12 +504,14 @@ $('.skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus
 app.addEventListener('click', e => {
   const m = e.target.closest('[data-more]'); if (m) { m.previousElementSibling.hidden = false; m.remove(); }
   const z = e.target.closest('[data-zoom]'); if (z) { const d = $('#zoom'); $('img', d).src = $('img', z).src; $('img', d).alt = $('img', z).alt; $('p', d).textContent = $('img', z).alt; d.showModal(); }
+  const f = e.target.closest('[data-fig]'); if (f) { const d = $('#figv'), i = $('img', f), k = f.dataset.fig; $('h2', d).textContent = window.MLA_FIGS.f[k][0] || FNAME[k]; const o = $('img', d); o.src = i.currentSrc || i.src; o.alt = i.alt; o.width = i.getAttribute('width'); o.height = i.getAttribute('height'); d.showModal(); $('div', d).scrollTo(0, 0); }
 });
 /* light, dark or black; kept in this browser */
 const setMode = m => { const h = document.documentElement; if (m === 'light') delete h.dataset.theme; else h.dataset.theme = m; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m)); };
 setMode(document.documentElement.dataset.theme || 'light');
 extra.onclick = e => { const b = e.target.closest('[data-mode]'); if (!b) return; setMode(b.dataset.mode); try { localStorage.setItem('theme', b.dataset.mode); } catch (x) {} };
 $('#plus').onclick = () => $('#about').showModal(); $('#aboutx').onclick = () => $('#about').close(); $('#about').onclick = e => { if (e.target.id === 'about') e.target.close(); };
+$('#figx').onclick = () => $('#figv').close(); $('#figv').onclick = e => { if (e.target.id === 'figv') e.target.close(); };
 $('#zoomx').onclick = () => $('#zoom').close(); $('#zoom').onclick = e => { if (e.target.id === 'zoom') e.target.close(); };
 addEventListener('hashchange', route); route();
 (window.requestIdleCallback || setTimeout)(() => loadAll().catch(() => {}), { timeout: 2500 });
