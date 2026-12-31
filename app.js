@@ -187,6 +187,33 @@ function putFigs(F, id) { // top of the page, above Management, after Management
   if (g) { if (c[1].length || c[2].length || more) g.after(box([...c[1], ...c[2]], more)); return; }
   if (!m) return; if (c[1].length) q.after(box(c[1])); if (c[2].length || more) m.after(box(c[2], more));
 }
+const figName = (F, k) => F.f[k][0] || FNAME[k];
+/* the page Figures: every figure once under its main system; one system also shows the figures it shares with others, #/figures or #/figures/renal */
+function figuresPage(sys) {
+  return loadFigs().then(F => {
+    if (!F.s) throw Error('figs.js');
+    const L = IX.systems.filter(S => F.s[S.id]), all = Object.keys(F.f).length, say = n => n + (n === 1 ? ' figure' : ' figures'), one = SYS[sys] && F.s[sys] ? sys : '';
+    const key = {}; Object.keys(F.f).forEach(k => key[k] = words(figName(F, k) + ' ' + F.f[k][3] + ' ' + F.p[k].map(i => C[i].n + ' ' + (C[i].a || []).join(' ')).join(' ')));
+    const links = k => { const a = F.p[k].map(i => `<a href="${href(i)}">${esc(C[i].n)}</a>`); return a.slice(0, 3).join(', ') + (a.length > 3 ? ` <span>and ${a.length - 3} more</span>` : ''); };
+    const item = k => { const [, , , a, w, y] = F.f[k]; return `<li><button type="button" data-fig="${k}"><span class="fth${w / y > 4 / 3 ? ' wide' : ''}"><img loading="lazy" decoding="async" src="thumbs/${k}.webp?h=${F.f[k][6]}" width="560" height="${Math.round(560 * y / w)}" alt=""></span><b>${esc(figName(F, k))}</b></button><p>${links(k)}</p></li>`; };
+    paint(`<main id="main" class="wrap figs" tabindex="-1"><nav class="fside" aria-label="Figures by system"><a href="#/figures"${one ? '' : ' aria-current="page"'}>All systems<i>${all}</i></a>${L.map(S => `<a href="#/figures/${S.id}" style="--c:#${S.color}"${S.id === one ? ' aria-current="page"' : ''}>${S.name}<i>${F.s[S.id].length + (F.z[S.id] || []).length}</i></a>`).join('')}</nav><div><h1 class="h1">Figures${one ? ': ' + SYS[one].name : ''}</h1><p class="lead">Select a figure to enlarge it, or a condition to open its page.</p><div class="tools"><div class="field"><label for="f">Figure or condition contains</label><input id="f" type="text" autocomplete="off"></div><div class="field fsys"><label for="fs">System</label><select id="fs"><option value="">All systems</option>${L.map(S => `<option value="${S.id}"${S.id === one ? ' selected' : ''}>${S.name}</option>`).join('')}</select></div><span class="count" id="n" role="status"></span></div><div id="out"></div></div></main>`, 'Figures' + (one ? ': ' + SYS[one].name : ''));
+    const go = () => {
+      const f = terms($('#f').value), ok = k => allIn(f, key[k]); let n = 0;
+      const h = L.filter(S => !one || S.id === one).map(S => {
+        const r = F.s[S.id].filter(ok), z = (F.z[S.id] || []).filter(k => ok(k) && one); n += r.length + z.length; if (!r.length && !z.length) return '';
+        return `<section class="fsec" style="--c:#${S.color}"><h2>${S.name}</h2>${r.length ? `<ul class="fgrid">${r.map(item).join('')}</ul>` : ''}${z.length ? `<h3>Figures from other systems</h3><ul class="fgrid">${z.map(item).join('')}</ul>` : ''}</section>`;
+      }).join('');
+      $('#out').innerHTML = h || none; $('#n').textContent = say(n);
+    };
+    $('#f').oninput = go; $('#fs').onchange = e => { location.hash = '#/figures' + (e.target.value ? '/' + e.target.value : ''); }; go();
+  });
+}
+function openFig(k) { // enlarged view with legend, credit and, on the page Figures, the conditions
+  const F = window.MLA_FIGS, d = $('#figv'), o = $('img', d), [, n, c, a, w, y] = F.f[k];
+  $('h2', d).textContent = figName(F, k); o.removeAttribute('src'); o.width = w; o.height = y; o.alt = a; o.src = figSrc(F, k);
+  $('.fnote', d).innerHTML = `${n ? `<p>${esc(n)}</p>` : ''}${$('.figs') ? `<p>Conditions: ${F.p[k].map(i => `<a href="${href(i)}">${esc(C[i].n)}</a>`).join(', ')}</p>` : ''}${CRED[c] ? `<p class="fc">${CRED[c]}</p>` : ''}`;
+  d.showModal(); $('div', d).scrollTo(0, 0);
+}
 let ecgP; const loadEcg = () => ecgP || (ecgP = script('data/ecg.js').then(() => window.MLA_ECG).catch(e => { ecgP = null; throw e; }));
 const ecgPage = k => loadEcg().then(E => E.page(k, paint, band('cardiology', 'ecgs'), id => `<a href="${href(id)}">${esc(C[homeOf(id)].n)}</a>`));
 
@@ -492,6 +519,7 @@ function route() {
   else if (a === 'ecgs') return location.replace('#/cardiology/ecgs' + (b ? '/' + b : ''));
   else if (a === 'cardiology' && b === 'ecgs') r = ecgPage(c || '');
   else if (a === 'drugs') r = drugsPage(P);
+  else if (a === 'figures') r = figuresPage(b || '');
   else if (a === 'drug') r = drugPage(b);
   else if (a === 'class') r = drugPage('c.' + b);
   else if (a === 'search') r = searchPage(P);
@@ -504,14 +532,14 @@ $('.skip').addEventListener('click', e => { e.preventDefault(); $('#main').focus
 app.addEventListener('click', e => {
   const m = e.target.closest('[data-more]'); if (m) { m.previousElementSibling.hidden = false; m.remove(); }
   const z = e.target.closest('[data-zoom]'); if (z) { const d = $('#zoom'); $('img', d).src = $('img', z).src; $('img', d).alt = $('img', z).alt; $('p', d).textContent = $('img', z).alt; d.showModal(); }
-  const f = e.target.closest('[data-fig]'); if (f) { const d = $('#figv'), i = $('img', f), k = f.dataset.fig; $('h2', d).textContent = window.MLA_FIGS.f[k][0] || FNAME[k]; const o = $('img', d); o.src = i.currentSrc || i.src; o.alt = i.alt; o.width = i.getAttribute('width'); o.height = i.getAttribute('height'); d.showModal(); $('div', d).scrollTo(0, 0); }
+  const f = e.target.closest('[data-fig]'); if (f) openFig(f.dataset.fig);
 });
 /* light, dark or black; kept in this browser */
 const setMode = m => { const h = document.documentElement; if (m === 'light') delete h.dataset.theme; else h.dataset.theme = m; $$('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m)); };
 setMode(document.documentElement.dataset.theme || 'light');
 extra.onclick = e => { const b = e.target.closest('[data-mode]'); if (!b) return; setMode(b.dataset.mode); try { localStorage.setItem('theme', b.dataset.mode); } catch (x) {} };
 $('#plus').onclick = () => $('#about').showModal(); $('#aboutx').onclick = () => $('#about').close(); $('#about').onclick = e => { if (e.target.id === 'about') e.target.close(); };
-$('#figx').onclick = () => $('#figv').close(); $('#figv').onclick = e => { if (e.target.id === 'figv') e.target.close(); };
+$('#figx').onclick = () => $('#figv').close(); $('#figv').onclick = e => { if (e.target.id === 'figv' || e.target.closest('a[href^="#/"]')) $('#figv').close(); };
 $('#zoomx').onclick = () => $('#zoom').close(); $('#zoom').onclick = e => { if (e.target.id === 'zoom') e.target.close(); };
 addEventListener('hashchange', route); route();
 (window.requestIdleCallback || setTimeout)(() => loadAll().catch(() => {}), { timeout: 2500 });
